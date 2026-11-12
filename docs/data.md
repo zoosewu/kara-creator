@@ -29,7 +29,8 @@
   cache/                  可以整個刪掉的衍生檔
     work/                 給 AI 的暫存輸入（抽出的 wav、speech.wav），以 sha256 命名
     readings.jsonl        讀音快取
-    original/             匯出用的原曲音訊（<來源 sha256>[_<增益>dB].m4a）
+    original/             匯出用的原曲音訊（<來源 sha256>[_<增益>dB][_t<開始>-<結束>].m4a）
+    listen/               播放畫面另外播放的聲音（<原影片或人聲的 sha256>.m4a，只有音軌；第一次播放時產生，NAS 啟動時清掉沒在用的）
 ```
 
 資料備份（git repo）的位置另外指定（`--data`，預設 `<library>/data`），格式見「資料備份」。

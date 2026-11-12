@@ -174,6 +174,7 @@ func (a *App) WorkerHandler() http.Handler { return a.Sched.Handler() }
 // Run 開始執行：排程器、工作佇列、手動放入、檔案監看、yt-dlp 更新。ctx 結束時停止。
 func (a *App) Run(ctx context.Context) {
 	a.backfillLineLyrics()
+	a.pruneListen()
 	go a.Sched.Run(ctx)
 	a.Jobs.Start()
 	go func() {

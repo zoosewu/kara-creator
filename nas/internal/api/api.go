@@ -66,6 +66,7 @@ func Handler(a *app.App) http.Handler {
 	if a != nil {
 		mux.HandleFunc("GET "+Prefix+"/events", events(a))
 		mux.HandleFunc("GET /media/{id}/{file}", mediaFile(a))
+		mux.HandleFunc("GET /listen/{id}/{kind}", listenFile(a))
 		mux.HandleFunc("GET /fonts/{sha}", fontFile(a))
 		for _, method := range []string{"GET", "POST", "PUT"} { // 要寫方法，才不會和 "GET /" 衝突
 			mux.Handle(method+" /worker/v1/", a.WorkerHandler())

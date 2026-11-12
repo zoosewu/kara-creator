@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -73,6 +74,23 @@ func mediaFile(a *app.App) http.HandlerFunc {
 			return
 		}
 		serve(w, r, a.Store.SongPath(id, name), false)
+	}
+}
+
+// listenFile 是 GET /listen/{id}/{kind}：原始影片（source）或人聲（vocals）只有聲音的版本（m4a，支援 Range）。
+// 第一次要求時才產生（幾秒）；網址帶內容雜湊，可以長期快取。
+func listenFile(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		path, err := a.ListenAudio(r.Context(), r.PathValue("id"), r.PathValue("kind"))
+		if errors.Is(err, os.ErrNotExist) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, "做不出只有聲音的版本："+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		serve(w, r, path, true)
 	}
 }
 

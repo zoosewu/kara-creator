@@ -26,7 +26,9 @@ export type Plan = { picture: string; audio: string | null; offset: number }
 export function plan(media: SongView['media'], mode: Mode, track: Track): Plan | null {
   const find = (kind: string) => media.find((m) => m.kind === kind) ?? null
   const url = (kind: string) => find(kind)?.url ?? null
-  const source = url('source')
+  // 另外播放的聲音用只有聲音的版本（比整支影片小很多）；舊的 NAS 沒有就用原檔
+  const audioOf = (kind: string) => find(kind)?.audio || url(kind)
+  const source = audioOf('source')
   const show = (kind: string, audio: string | null = null): Plan | null => {
     const m = find(kind)
     return m ? { picture: m.url, audio, offset: m.offset ?? 0 } : null
@@ -35,13 +37,13 @@ export function plan(media: SongView['media'], mode: Mode, track: Track): Plan |
     if (!find('karaoke')) return null
     if (track === 'instrumental') return show('karaoke')
     if (track === 'original') return show('karaoke_original') ?? (source ? show('karaoke', source) : null)
-    const vocals = url('vocals')
+    const vocals = audioOf('vocals')
     return vocals ? show('karaoke', vocals) : null
   }
   if (track === 'instrumental') return show('instrumental')
   if (!source) return null
   if (track === 'original') return show('source')
-  const vocals = url('vocals')
+  const vocals = audioOf('vocals')
   return vocals ? show('source', vocals) : null
 }
 

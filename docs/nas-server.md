@@ -123,6 +123,7 @@ kara-nas restore [--overwrite] [--replace 歌曲id=網址]   # 從資料備份�
 | `PATCH /songs/{id}/lines/{n}` | 播放畫面直接改一句的文字或演唱者（改文字之後要重新對時） |
 | `GET /songs/{id}/qa` | 對時檢查結果（只列有疑慮的句子） |
 | `GET /media/{id}/{file}` | 媒體檔（支援 Range，給 `<video>` 播放與拖曳） |
+| `GET /listen/{id}/{source\|vocals}` | 原始影片 / 人聲只有聲音的版本（m4a：AAC 直接複製，人聲轉 AAC 192k；第一次要求時產生，存在 `cache/listen/`）。歌曲的 `media[].audio` 就是這個網址 |
 | `GET/POST /folders` · `PATCH/DELETE /folders/{id}` | 資料夾 |
 | `POST /library/place` | 拖曳：把歌或資料夾放到某個資料夾、排在某個項目前面 |
 | `POST /jobs` | 建立工作：`{songs: [id…], steps, force, realign, line, mode}`；批次時回傳建立了哪些、略過哪些（「略過 N 首」的規則在後端） |

@@ -142,6 +142,16 @@ const Fade = 0.5
 // 有增益或剪頭尾時一定要重新編碼：增益和伴唱帶相同（伴奏的音量才一致），調大時加限幅器避免破音；
 // 剪掉的那一端淡入 / 淡出。先寫到暫存檔再改名，寫到一半中斷不會留下壞掉的檔案。
 func (t Tools) ExportAudio(ctx context.Context, src, dst string, e AudioEdit) error {
+	return t.writeAudio(ctx, src, dst, e, "320k")
+}
+
+// ListenAudio 把來源的第一條音軌存成播放畫面另外播放用的 m4a（只有聲音，比整支影片小很多）：
+// AAC 直接複製，其他編碼（例如人聲的 flac）轉成 AAC 192k。
+func (t Tools) ListenAudio(ctx context.Context, src, dst string) error {
+	return t.writeAudio(ctx, src, dst, AudioEdit{}, "192k")
+}
+
+func (t Tools) writeAudio(ctx context.Context, src, dst string, e AudioEdit, bitrate string) error {
 	info, err := t.Probe(ctx, src)
 	if err != nil {
 		return err
@@ -165,7 +175,7 @@ func (t Tools) ExportAudio(ctx context.Context, src, dst string, e AudioEdit) er
 			af = append(af, "alimiter=limit=0.8913:level=0:latency=1") // -1 dB
 		}
 	}
-	codec := []string{"-c:a", "aac", "-b:a", "320k"}
+	codec := []string{"-c:a", "aac", "-b:a", bitrate}
 	switch {
 	case len(af) > 0:
 		codec = append([]string{"-af", strings.Join(af, ",")}, codec...)

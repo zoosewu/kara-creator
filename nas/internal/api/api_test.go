@@ -407,6 +407,39 @@ func TestEndToEnd(t *testing.T) {
 		}
 	}
 
+	// 4b-3. 只有聲音的版本（播放畫面另外播放原聲 / 人聲用）：第一次要求時產生 AAC m4a，之後沿用；沒有的種類 404
+	c.do("GET", "/api/v1/songs/dQw4w9WgXcQ", nil, &song)
+	for _, kind := range []string{"source", "vocals"} {
+		var audioURL string
+		for _, m := range song.Media {
+			if m.Kind == kind {
+				audioURL = m.Audio
+			}
+		}
+		if !strings.HasPrefix(audioURL, "/listen/dQw4w9WgXcQ/"+kind+"?v=") {
+			t.Fatalf("%s 要有只有聲音的網址：%q", kind, audioURL)
+		}
+		for range 2 {
+			resp, err := http.Get(srv.URL + audioURL)
+			if err != nil || resp.StatusCode != 200 {
+				t.Fatalf("%s：%v %v", kind, resp.Status, err)
+			}
+			_ = resp.Body.Close()
+		}
+	}
+	listened, _ := filepath.Glob(filepath.Join(lib, "cache", "listen", "*.m4a"))
+	for _, f := range listened {
+		if info, err := tools.Probe(context.Background(), f); err != nil || info.Audio != "aac" || info.HasVideo {
+			t.Fatalf("只有 AAC 音軌：%s %+v %v", f, info, err)
+		}
+	}
+	if len(listened) != 2 {
+		t.Fatalf("原聲、人聲各一個：%v", listened)
+	}
+	if resp, err := http.Get(srv.URL + "/listen/dQw4w9WgXcQ/karaoke"); err != nil || resp.StatusCode != 404 {
+		t.Fatalf("沒有的種類要 404：%v %v", resp.Status, err)
+	}
+
 	// 4c. 只需重燒的更新（手動調時間）：確認保留
 	if code := c.do("PATCH", "/api/v1/songs/dQw4w9WgXcQ/timing/lines/0", map[string]any{"delta": 0.1}, &timing); code != 200 {
 		t.Fatal(code)

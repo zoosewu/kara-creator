@@ -94,6 +94,8 @@ type MediaView struct {
 	URL   string `json:"url"`
 	// Offset：這個檔案的 0 秒是來源的第幾秒（剪過開頭的伴唱帶；其他檔案為 0）
 	Offset float64 `json:"offset"`
+	// Audio：只有聲音的版本（原始影片、人聲）；另外播放聲音時用它，比整支影片省頻寬。第一次要求時才產生
+	Audio string `json:"audio,omitempty"`
 }
 
 var mediaLabels = map[string][2]string{
@@ -268,7 +270,11 @@ func (a *App) compute(id string) (*SongView, error) {
 		// 網址帶上檔案的修改時間：重燒之後網址就不同，播放器不會拿到瀏覽器快取裡的舊影片
 		l := mediaLabels[kind]
 		url := fmt.Sprintf("/media/%s/%s?v=%d", id, file, st.ModTime().UnixMilli())
-		v.Media = append(v.Media, MediaView{Kind: kind, Label: l[0], Hint: l[1], URL: url, Offset: offset})
+		m := MediaView{Kind: kind, Label: l[0], Hint: l[1], URL: url, Offset: offset}
+		if _, sha, ok := a.listenSource(id, kind); ok && ListenKinds[kind] && sha != "" {
+			m.Audio = fmt.Sprintf("/listen/%s/%s?v=%s", id, kind, sha[:16]) // 網址帶內容雜湊：換了就是新網址
+		}
+		v.Media = append(v.Media, m)
 	}
 	rendered := func(target string) bool {
 		rec := sg.Stages.Render[target]

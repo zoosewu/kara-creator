@@ -961,6 +961,7 @@ export interface components {
             text: string;
         };
         MediaView: {
+            audio?: string;
             hint: string;
             /** @enum {string} */
             kind: "karaoke" | "karaoke_original" | "instrumental" | "vocals" | "source";

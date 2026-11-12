@@ -1076,6 +1076,9 @@
       "MediaView": {
         "additionalProperties": false,
         "properties": {
+          "audio": {
+            "type": "string"
+          },
           "hint": {
             "type": "string"
           },
