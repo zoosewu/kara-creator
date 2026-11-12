@@ -356,13 +356,29 @@ func TestEndToEnd(t *testing.T) {
 	if song.Exported != "exported" {
 		t.Fatalf("%q", song.Exported)
 	}
-	// 改名：匯出檔名跟著變，要重新匯出（舊檔拿掉、新檔放上）；改回自動再匯出一次
+	// 改名：標題畫面變了要重燒（確認保留）。先按匯出：排燒錄、舊檔先留著；燒好後再匯出才換成新檔名（舊檔拿掉）
 	renamed := filepath.Join(lib, "export", "日文", "虛構歌手 - 改過的歌名.mp4")
+	var waiting struct {
+		Added, Removed, Waiting []string
+	}
 	for _, step := range []struct{ title, file, gone string }{{"改過的歌名", renamed, exported}, {"", exported, renamed}} {
 		c.do("PATCH", "/api/v1/songs/dQw4w9WgXcQ", map[string]any{"title": step.title}, &song)
 		waitFor(t, "改名後待匯出", func() bool {
 			c.do("GET", "/api/v1/songs/dQw4w9WgXcQ", nil, &song)
 			return song.Exported == "pending"
+		})
+		if song.Status.Karaoke != "needs_render" || song.Status.Approval != "approved" {
+			t.Fatalf("改名只需重燒、確認保留：%+v", song.Status)
+		}
+		if code := c.do("POST", "/api/v1/export", nil, &waiting); code != 200 || len(waiting.Added) != 0 || len(waiting.Removed) != 0 || len(waiting.Waiting) != 1 {
+			t.Fatalf("還沒燒好：排燒錄、舊檔留著：%d %+v", code, waiting)
+		}
+		if _, err := os.Stat(step.gone); err != nil {
+			t.Fatal("燒好之前舊檔要留著")
+		}
+		waitFor(t, "匯出時排的燒錄", func() bool {
+			c.do("GET", "/api/v1/songs/dQw4w9WgXcQ", nil, &song)
+			return song.Status.Karaoke == "done" && song.Job == nil
 		})
 		if code := c.do("POST", "/api/v1/export", nil, &exp); code != 200 || len(exp.Added) != 1 || len(exp.Removed) != 1 {
 			t.Fatalf("%d %+v", code, exp)
@@ -452,14 +468,44 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("只需重燒時確認要保留：%+v", song.Approval)
 	}
 
-	// 4d. 改歌詞（需重新對時）：確認失效，紀錄留著，標出改了哪一句
+	// 4d. 改歌詞：自動對時（只對時、不燒錄，之後排對時檢查）；確認失效，紀錄留著，標出改了哪一句
+	burned := filepath.Join(lib, "songs", "dQw4w9WgXcQ", "karaoke.mp4")
+	before, _ := os.Stat(burned)
 	c.do("PUT", "/api/v1/songs/dQw4w9WgXcQ/lyrics", map[string]any{"text": "[男] 自己編的第一句\n> 翻譯\n[女] 第二句改了\n"}, &views)
-	waitFor(t, "需重新對時", func() bool {
+	waitFor(t, "自動對時與檢查", func() bool {
 		c.do("GET", "/api/v1/songs/dQw4w9WgXcQ", nil, &song)
-		return song.Status.Karaoke == "needs_align"
+		return song.Status.Karaoke == "needs_render" && song.Status.QA != nil && song.Job == nil
 	})
+	if after, _ := os.Stat(burned); !after.ModTime().Equal(before.ModTime()) {
+		t.Fatal("自動對時不燒錄")
+	}
 	if song.Approval.Status != "stale" || song.Approval.Count != 1 || len(song.Approval.Changed) != 1 || song.Approval.Changed[0] != 1 {
 		t.Fatalf("%+v", song.Approval)
+	}
+	var all, jobList []struct {
+		Song, Priority string
+		Steps          []string
+	}
+	c.do("GET", "/api/v1/jobs", nil, &all)
+	for _, j := range all {
+		if j.Song == "dQw4w9WgXcQ" {
+			jobList = append(jobList, j)
+		}
+	}
+	if len(jobList) < 2 || strings.Join(jobList[1].Steps, ",") != "align" || jobList[1].Priority != "interactive" ||
+		strings.Join(jobList[0].Steps, ",") != "check" || jobList[0].Priority == "interactive" {
+		t.Fatalf("先對時（優先）、再檢查（一般）：%+v", jobList)
+	}
+	// 只需重燒時就能確認：確認後自動在背景燒錄
+	if code := c.do("PUT", "/api/v1/songs/dQw4w9WgXcQ/approval", map[string]any{"approved": true}, &song); code != 200 || song.Approval.Status != "approved" {
+		t.Fatalf("只需重燒可以確認：%d %+v", code, song.Status)
+	}
+	waitFor(t, "確認後燒錄", func() bool {
+		c.do("GET", "/api/v1/songs/dQw4w9WgXcQ", nil, &song)
+		return song.Status.Karaoke == "done" && song.Job == nil
+	})
+	if after, _ := os.Stat(burned); after.ModTime().Equal(before.ModTime()) {
+		t.Fatal("確認後要燒錄")
 	}
 	// 取消確認後再按匯出：匯出檔拿掉
 	c.do("PUT", "/api/v1/songs/dQw4w9WgXcQ/approval", map[string]any{"approved": false}, &song)

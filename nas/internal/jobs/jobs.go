@@ -27,6 +27,7 @@ import (
 const (
 	StepDownload = "download"
 	StepSeparate = "separate"
+	StepAlign    = "align" // 只對時，不燒錄：改完歌詞自動做（之後另外排對時檢查），燒錄留到確認時
 	StepKaraoke  = "karaoke"
 	StepCheck    = "check"
 	StepRetime   = "retime"
@@ -34,10 +35,10 @@ const (
 )
 
 // Steps 是步驟的順序。
-var Steps = []string{StepDownload, StepSeparate, StepKaraoke, StepCheck, StepRetime}
+var Steps = []string{StepDownload, StepSeparate, StepAlign, StepKaraoke, StepCheck, StepRetime}
 
 // StepNames 是步驟的名稱（畫面顯示）。
-var StepNames = map[string]string{StepDownload: "下載", StepSeparate: "去人聲", StepKaraoke: "製作伴唱帶",
+var StepNames = map[string]string{StepDownload: "下載", StepSeparate: "去人聲", StepAlign: "對時", StepKaraoke: "製作伴唱帶",
 	StepCheck: "檢查對時", StepRetime: "AI 對時", StepWrapup: "資料備份"}
 
 // 狀態。

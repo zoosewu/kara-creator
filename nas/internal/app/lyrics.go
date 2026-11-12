@@ -150,6 +150,7 @@ func (a *App) SaveLyrics(id, text string) (LyricsViews, error) {
 	}
 	a.invalidate(id)
 	a.touched()
+	a.autoAlign(id)
 	v, err := a.Lyrics(id)
 	if len(converted) > 0 {
 		v.ParenConverted = converted

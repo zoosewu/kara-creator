@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	kara "github.com/zoosewu/kara-creator"
@@ -108,10 +110,13 @@ func (a *App) UpdateInfo(id string, u song.InfoUpdate) (*SongView, error) {
 		return nil, err
 	}
 	a.touched()
+	a.invalidate(id)
+	a.autoAlign(id) // 例如改了語言：自動重新對時
 	return a.Song(id)
 }
 
-// SetApproval 標記（或取消）「已確認成品沒問題」。只能確認已經做好、而且是最新的伴唱帶。
+// SetApproval 標記（或取消）「已確認成品沒問題」。確認看的是對時：對時是最新的就能確認（只需重燒也可以），
+// 需要重燒時確認後在背景燒錄，匯出等燒好才放新的檔案。
 func (a *App) SetApproval(id string, approved bool) (*SongView, error) {
 	var rec song.Approval
 	if approved {
@@ -119,8 +124,8 @@ func (a *App) SetApproval(id string, approved bool) (*SongView, error) {
 		if err != nil {
 			return nil, errNotFound
 		}
-		if r.Status.Karaoke != planner.Done {
-			return nil, conflict("伴唱帶還沒做好或需要更新，請先製作完成再確認")
+		if k := r.Status.Karaoke; (k != planner.Done && k != planner.NeedsRender) || r.ApproveFP == "" {
+			return nil, conflict("還沒對時或需要重新對時，對時完成後才能確認")
 		}
 		rec = song.Approval{Fingerprint: r.ApproveFP, At: a.Now().Format(time.RFC3339)}
 		if in.Lyrics != nil { // 本來就是卡拉 OK 版的歌可以沒有歌詞
@@ -146,6 +151,10 @@ func (a *App) SetApproval(id string, approved bool) (*SongView, error) {
 		return nil, err
 	}
 	a.touched()
+	a.invalidate(id)
+	if approved {
+		a.renderApproved(id)
+	}
 	return a.Song(id)
 }
 
@@ -486,7 +495,7 @@ func (a *App) QA(id string) (QAView, error) {
 // JobRequest 是建立工作（一首或批次）。
 type JobRequest struct {
 	Songs       []string `json:"songs" minItems:"1" doc:"歌曲 id；好幾首時每首一件工作"`
-	Steps       []string `json:"steps" minItems:"1" doc:"步驟：separate、karaoke、check、retime"`
+	Steps       []string `json:"steps" minItems:"1" doc:"步驟：separate、align（只對時，不燒錄）、karaoke、check、retime"`
 	Force       bool     `json:"force,omitempty" doc:"全部重做（含覆蓋手改的字幕）"`
 	Realign     bool     `json:"realign,omitempty" doc:"重新對時"`
 	Line        int      `json:"line,omitempty" doc:"retime：第幾句（從 0 起算）"`
@@ -558,8 +567,10 @@ func skipReason(v *SongView, req JobRequest, busy map[string]jobs.Summary) strin
 		return "本來就是卡拉 OK 版"
 	case v.Info.Prebuilt && contains(req.Steps, jobs.StepKaraoke) && st.Karaoke == planner.Done && !req.Force:
 		return "已完成"
-	case contains(req.Steps, jobs.StepKaraoke) && st.Lyrics != planner.Done && !v.Info.Prebuilt:
+	case (contains(req.Steps, jobs.StepKaraoke) || contains(req.Steps, jobs.StepAlign)) && st.Lyrics != planner.Done && !v.Info.Prebuilt:
 		return "缺歌詞"
+	case contains(req.Steps, jobs.StepAlign) && (v.Info.Prebuilt || st.Karaoke == planner.Done || st.Karaoke == planner.NeedsRender) && !req.Realign:
+		return "已完成"
 	case contains(req.Steps, jobs.StepCheck) && !hasTiming:
 		return "還沒有伴唱帶"
 	case req.Force || req.Realign:
@@ -661,4 +672,76 @@ func (a *App) RollbackYTDLP() (string, error) {
 		a.setYTDLP(v)
 	}
 	return v, err
+}
+
+// ---- 自動對時、確認時燒錄 ------------------------------------------------------
+// 改完歌詞（或語言）就自動對時，不燒錄：回到播放畫面用「模擬」馬上看得到新的時間；
+// 燒錄留到「確認」時在背景做，匯出等燒好才放新的檔案。
+
+// AutoAlignDelay 是改完歌詞後等多久才排對時：播放畫面一次儲存好幾句時是一句一句送的，
+// 等它們都送完（期間又改就重新計時），不然第一句一送出就開始對時，後面幾句會因為「處理中」被擋下來。
+var AutoAlignDelay = 1500 * time.Millisecond
+
+var alignTimers sync.Map // 歌曲 id → *time.Timer
+
+// autoAlign 在歌詞或資訊改了之後呼叫：稍等一下，需要對時（而且還沒排）就排一件「對時」（使用者在等，優先處理）。
+func (a *App) autoAlign(id string) {
+	t := time.AfterFunc(AutoAlignDelay, func() {
+		alignTimers.Delete(id)
+		a.alignNow(id)
+	})
+	if old, loaded := alignTimers.Swap(id, t); loaded {
+		old.(*time.Timer).Stop()
+	}
+}
+
+func (a *App) alignNow(id string) {
+	v, err := a.Song(id)
+	if err != nil || v.Info.Prebuilt || v.Status.Lyrics != planner.Done {
+		return
+	}
+	if k := v.Status.Karaoke; k != planner.NeedsAlign && k != planner.Pending {
+		return
+	}
+	if a.queued(id, jobs.StepAlign, jobs.StepKaraoke) {
+		return // 排隊中的那件開始時會讀到新的歌詞
+	}
+	if _, err := a.SubmitJobs(JobRequest{Songs: []string{id}, Steps: []string{jobs.StepAlign}, Interactive: true}); err != nil {
+		log.Printf("自動對時排不進去（%s）：%v", id, err)
+	}
+}
+
+// afterAlign 在對時做完之後排對時檢查（一般優先順序：不擋使用者接著要做的 AI 對時）。
+func (a *App) afterAlign(id string) {
+	if a.queued(id, jobs.StepCheck, jobs.StepKaraoke) {
+		return
+	}
+	if _, err := a.SubmitJobs(JobRequest{Songs: []string{id}, Steps: []string{jobs.StepCheck}}); err != nil {
+		log.Printf("對時檢查排不進去（%s）：%v", id, err)
+	}
+}
+
+// renderApproved 在確認之後呼叫：伴唱帶需要重燒就在背景排燒錄。
+func (a *App) renderApproved(id string) {
+	v, err := a.Song(id)
+	if err != nil || v.Status.Karaoke != planner.NeedsRender || a.queued(id, jobs.StepKaraoke) {
+		return
+	}
+	if _, err := a.SubmitJobs(JobRequest{Songs: []string{id}, Steps: []string{jobs.StepKaraoke}}); err != nil {
+		log.Printf("確認後的燒錄排不進去（%s）：%v", id, err)
+	}
+}
+
+// queued 表示這首歌已經有還沒開始、含某個步驟的工作。
+func (a *App) queued(id string, steps ...string) bool {
+	for _, j := range a.Jobs.List() {
+		if j.Song == id && j.Status == jobs.Queued {
+			for _, s := range steps {
+				if contains(j.Steps, s) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

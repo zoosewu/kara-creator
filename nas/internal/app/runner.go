@@ -33,6 +33,8 @@ func (r *runner) Process(ctx context.Context, job jobs.Job, env jobs.Env) error 
 		switch step {
 		case jobs.StepSeparate:
 			err = p.Separate(ctx, id, opt.Force, run)
+		case jobs.StepAlign:
+			err = p.Karaoke(ctx, id, pipeline.KaraokeOptions{Realign: opt.Realign, AlignOnly: true}, run)
 		case jobs.StepKaraoke:
 			err = p.Karaoke(ctx, id, pipeline.KaraokeOptions{Force: opt.Force, Realign: opt.Realign}, run)
 		case jobs.StepCheck:
@@ -42,6 +44,9 @@ func (r *runner) Process(ctx context.Context, job jobs.Job, env jobs.Env) error 
 		}
 		if err != nil {
 			return err
+		}
+		if step == jobs.StepAlign {
+			r.a.afterAlign(id)
 		}
 	}
 	return nil

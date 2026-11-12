@@ -67,6 +67,8 @@ type Song struct {
 	Artist   string
 	Video    string // 伴唱帶成品的路徑；還沒做好時為空
 	Original string // 原曲音訊（m4a）的路徑；不匯出時為空
+	// Hold：已確認但伴唱帶還在重燒：匯出資料夾裡這首歌已經有的檔案先留著（不新增、不移除），燒好後下次匯出再換
+	Hold bool
 }
 
 // OriginalName 是原曲音訊的匯出路徑：伴唱帶的檔名去掉副檔名、加上「_original.m4a」。
@@ -140,6 +142,7 @@ type Result struct {
 	Skipped []string `json:"skipped" doc:"目的地已經有不是這個程式放的同名檔，沒有覆蓋"`
 	Method  string   `json:"method,omitempty" doc:"放置方式：clone / link / copy"`
 	Failed  []string `json:"failed" doc:"原曲音訊做不出來的歌（例如來源沒有音軌），這次只匯出伴唱帶"`
+	Waiting []string `json:"waiting" doc:"已確認但伴唱帶需要重燒的歌：已排燒錄，這次先留著舊檔，燒好後再匯出一次"`
 }
 
 // Exporter 同步 export/。
@@ -155,7 +158,12 @@ func (x *Exporter) Sync(lib *library.Library, songs []Song) (Result, error) {
 	defer x.mu.Unlock()
 	names := Names(lib, songs)
 	wanted, owner := map[string]string{}, map[string]string{}
+	held := map[string]bool{}
 	for _, s := range songs {
+		if s.Hold {
+			held[s.ID] = true
+			continue
+		}
 		rel, ok := names[s.ID]
 		if !ok {
 			continue
@@ -173,7 +181,7 @@ func (x *Exporter) Sync(lib *library.Library, songs []Song) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{Added: []string{}, Removed: []string{}, Skipped: []string{}, Failed: []string{}}
+	res := Result{Added: []string{}, Removed: []string{}, Skipped: []string{}, Failed: []string{}, Waiting: []string{}}
 	rels := make([]string, 0, len(wanted))
 	for rel := range wanted {
 		rels = append(rels, rel)
@@ -202,8 +210,13 @@ func (x *Exporter) Sync(lib *library.Library, songs []Song) (Result, error) {
 		res.Added = append(res.Added, rel)
 	}
 	var old []string
-	for rel := range managed {
-		if _, ok := wanted[rel]; !ok {
+	kept := map[string]string{}
+	for rel, id := range managed {
+		switch _, ok := wanted[rel]; {
+		case ok:
+		case held[id]:
+			kept[rel] = id
+		default:
 			old = append(old, rel)
 		}
 	}
@@ -220,6 +233,9 @@ func (x *Exporter) Sync(lib *library.Library, songs []Song) (Result, error) {
 	}
 	for _, rel := range res.Skipped {
 		delete(placed, rel)
+	}
+	for rel, id := range kept {
+		placed[rel] = id
 	}
 	if len(placed) > 0 || len(managed) > 0 {
 		if err := x.writeRecord(placed); err != nil {

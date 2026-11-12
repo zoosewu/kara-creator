@@ -307,8 +307,9 @@ func (p *Pipeline) speechWav(ctx context.Context, id string, vocals song.FileRef
 
 // KaraokeOptions 是製作伴唱帶的選項。
 type KaraokeOptions struct {
-	Force   bool // 全部重做（含覆蓋手改的字幕）
-	Realign bool // 重新對時
+	Force     bool // 全部重做（含覆蓋手改的字幕）
+	Realign   bool // 重新對時
+	AlignOnly bool // 只對時，不燒錄：改完歌詞馬上看得到時間，燒錄留到確認時
 }
 
 // Karaoke 製作伴唱帶：（需要時先去人聲）→ 對時 → 字幕與燒錄 → 對時檢查。
@@ -320,6 +321,10 @@ func (p *Pipeline) Karaoke(ctx context.Context, id string, opt KaraokeOptions, r
 		return err
 	}
 	if in.Song.Info.Prebuilt { // 伴唱帶 = 原影片畫面 + 去人聲後的伴奏：去人聲，再燒錄（不燒字幕）
+		if opt.AlignOnly {
+			run.log(prebuiltNote)
+			return nil
+		}
 		return p.prebuilt(ctx, id, r, opt.Force, run)
 	}
 	if in.Lyrics == nil {
@@ -381,6 +386,11 @@ func (p *Pipeline) Karaoke(ctx context.Context, id string, opt KaraokeOptions, r
 		if in, r, err = p.evaluate(id); err != nil {
 			return err
 		}
+	}
+
+	if opt.AlignOnly { // 只對時：伴唱帶留到確認時再燒（對時檢查由呼叫端另外排，不佔使用者在等的優先順序）
+		run.log("對時完成（伴唱帶確認時會自動燒錄）")
+		return nil
 	}
 
 	// 2. 字幕與燒錄

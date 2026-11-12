@@ -864,7 +864,7 @@ export interface components {
             realign?: boolean;
             /** @description 歌曲 id；好幾首時每首一件工作 */
             songs: string[];
-            /** @description 步驟：separate、karaoke、check、retime */
+            /** @description 步驟：separate、align（只對時，不燒錄）、karaoke、check、retime */
             steps: string[];
         };
         JobResult: {
@@ -1045,6 +1045,8 @@ export interface components {
             removed: string[];
             /** @description 目的地已經有不是這個程式放的同名檔，沒有覆蓋 */
             skipped: string[];
+            /** @description 已確認但伴唱帶需要重燒的歌：已排燒錄，這次先留著舊檔，燒好後再匯出一次 */
+            waiting: string[];
         };
         RetimeResult: {
             /**

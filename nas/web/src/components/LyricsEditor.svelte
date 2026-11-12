@@ -419,26 +419,15 @@
         <span class="muted ellipsis">{status}</span>
         <button
           type="button"
-          class="btn"
-          onclick={async () => {
-            const v = await save()
-            if (v) {
-              close(true)
-              store.notify(`歌詞已儲存${convertedNote(v)}`)
-            }
-          }}>儲存</button
-        >
-        <button
-          type="button"
           class="btn primary"
+          title="儲存後自動重新對時改過的句子（不燒錄；確認時才燒錄伴唱帶）"
           onclick={async () => {
             const v = await save()
             if (!v) return
-            if (!v.doc.lines.some((l) => l.kind === 'lyric')) return store.notify('歌詞是空的，無法製作伴唱帶', true)
             close(true)
-            const res = await store.runJob([id], ['karaoke'], { interactive: true }) // 編輯完在等結果：比批次優先
-            if (res?.created.length) store.notify(`已排入佇列：製作伴唱帶${convertedNote(v)}`)
-          }}>儲存並製作伴唱帶</button
+            const aligning = !song.info.prebuilt && v.doc.lines.some((l) => l.kind === 'lyric')
+            store.notify(`歌詞已儲存${aligning ? '，自動對時中' : ''}${convertedNote(v)}`)
+          }}>儲存</button
         >
       </div>
     </footer>

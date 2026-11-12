@@ -217,7 +217,9 @@
       const near = timing.findIndex((t) => t.end >= start)
       select(near >= 0 ? near : 0, { manual: false })
     }
-    const pick = choose(media0, opts.mode ?? prefs.studioMode, opts.track ?? prefs.studioTrack)
+    // 伴唱帶需要重燒時燒好的字幕是舊的：沒指定就用模擬（網頁即時畫的字幕是最新的）
+    const stale = song.status.karaoke !== 'done'
+    const pick = choose(media0, opts.mode ?? (stale ? 'live' : prefs.studioMode), opts.track ?? prefs.studioTrack)
     if (pick) setSource(pick[0], pick[1], start, true)
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(loop)
@@ -620,6 +622,11 @@
   }
 
   async function watchJob(j: JobSummary) {
+    // 自動對時、對時檢查、燒錄做完：換上新的時間與檢查結果（有還沒儲存的調整就不動，免得蓋掉）
+    if (j.song === id && j.status === 'done' && j.steps.some((s) => ['align', 'check', 'karaoke'].includes(s))) {
+      if (!dirty) await fetchData().catch(() => {})
+      else if (j.steps.includes('align')) store.notify('重新對時完成：儲存或放棄修改後就會看到新的時間')
+    }
     const p = pendingJob
     if (!p || j.id !== p.id) return
     if (j.status === 'queued' || j.status === 'running') {
@@ -644,13 +651,14 @@
     if (!dirty && pendingJob && !confirm('AI 對時還沒做完，關閉後結果不會留下，確定關閉？')) return
     video?.pause()
     cancelAnimationFrame(raf)
-    if (retimed || textChanged) store.notify('已儲存，按「更新伴唱帶」後生效')
+    if (retimed || textChanged) store.notify('已儲存；確認後會自動燒錄伴唱帶')
     ui.studio = null
   }
 
   async function approve() {
     const on = song.approval.status !== 'approved'
-    await store.attempt(() => api(`/songs/${enc(id)}/approval`, { method: 'PUT', body: { approved: on } }), on ? '已確認這一版伴唱帶沒問題' : '已取消確認')
+    const msg = !on ? '已取消確認' : song.status.karaoke === 'done' ? '已確認這一版伴唱帶沒問題' : '已確認，伴唱帶在背景燒錄'
+    await store.attempt(() => api(`/songs/${enc(id)}/approval`, { method: 'PUT', body: { approved: on } }), msg)
   }
 
   async function runKaraoke() {
@@ -694,6 +702,10 @@
   }
 
   let approved = $derived(song?.approval.status === 'approved')
+  // 確認看的是對時：對時是最新的（只需重燒也可以）就能確認，確認後在背景燒錄
+  let canApprove = $derived(['done', 'needs_render'].includes(song?.status.karaoke ?? ''))
+  let aligning = $derived(Boolean(song?.job?.steps.includes('align')))
+  let unsavedText = $derived([...edits.values()].some((e) => e.text !== undefined))
   let fontFamily = $derived(song?.font ? `kara-${song.font.id.slice(0, 12)}` : '')
 </script>
 
@@ -734,11 +746,11 @@
     type="button"
     class="btn small"
     class:approved
-    disabled={!approved && song.status.karaoke !== 'done'}
+    disabled={!approved && !canApprove}
     title={approved
       ? '已確認這一版沒問題；點一下取消確認'
-      : song.status.karaoke !== 'done'
-        ? '伴唱帶做好後才能確認'
+      : !canApprove
+        ? '對時完成後才能確認'
         : '確認這一版沒問題'}
     onclick={approve}><Icon name="check" /><span>{approved ? '已確認' : '確認沒問題'}</span></button
   >
@@ -847,11 +859,15 @@
   {/if}
   {#if lyricIdx.length && !timing.length}
     <div class="studio-warn">還沒有對時結果，可以先邊聽邊改歌詞。</div>
-  {:else if lyricIdx.length && (mismatch || textChanged)}
+  {:else if lyricIdx.length && (mismatch || unsavedText || aligning)}
     <div class="studio-warn">
-      {song.align_patch
-        ? '歌詞改過了，按「更新伴唱帶」重對改過的句子。'
-        : '歌詞改過了，按「更新伴唱帶」會整首重新對時，手動調整的時間會被取代。'}
+      {aligning
+        ? '正在重新對時…'
+        : unsavedText
+          ? '歌詞改過了：儲存後自動重新對時。'
+          : song.align_patch
+            ? '歌詞改過了，需要重新對時改過的句子。'
+            : '歌詞改過了，需要整首重新對時（手動調整的時間會被取代）。'}
     </div>
   {/if}
   {#if qaIndexes.length}

@@ -783,7 +783,7 @@
             "type": "array"
           },
           "steps": {
-            "description": "步驟：separate、karaoke、check、retime",
+            "description": "步驟：separate、align（只對時，不燒錄）、karaoke、check、retime",
             "items": {
               "type": "string"
             },
@@ -1308,6 +1308,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "waiting": {
+            "description": "已確認但伴唱帶需要重燒的歌：已排燒錄，這次先留著舊檔，燒好後再匯出一次",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1315,7 +1322,8 @@
           "removed",
           "kept",
           "skipped",
-          "failed"
+          "failed",
+          "waiting"
         ],
         "type": "object"
       },

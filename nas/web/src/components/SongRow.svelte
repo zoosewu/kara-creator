@@ -95,7 +95,7 @@
         state: '需重新確認',
         detail: approval.changed?.length ? `改了第 ${approval.changed.map((i) => i + 1).join('、')} 句` : undefined,
       })
-    else list.push({ label: '確認', cls: 'pending', state: karaoke === 'done' ? '還沒確認' : '伴唱帶做好後確認' })
+    else list.push({ label: '確認', cls: 'pending', state: ['done', 'needs_render'].includes(karaoke) ? '還沒確認' : '對時完成後確認' })
     const ex = song.exported ? EXPORT_STEP[song.exported] : null
     list.push({ label: '匯出', ...(ex ?? { cls: 'pending', state: '確認後按上方「匯出」' }), ...(song.exported === 'exported' ? { detail: song.export } : {}) })
     return list

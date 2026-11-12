@@ -188,7 +188,7 @@ func (a *App) withJob(v *SongView) *SongView {
 	switch {
 	case cp.Approval.Status == planner.Approved && cp.Export != "":
 		cp.Exported = "pending"
-		if a.exportedAll(v.ID, cp.Export) {
+		if v.Status.Karaoke == planner.Done && a.exportedAll(v.ID, cp.Export) { // 還在重燒的算待匯出
 			cp.Exported = "exported"
 		}
 	case a.Exporter.Holds(v.ID):

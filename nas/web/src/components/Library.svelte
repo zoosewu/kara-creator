@@ -77,7 +77,7 @@
 
   function moreMenu(anchor: HTMLElement) {
     menu.show(anchor, '', [
-      { label: '標記已確認', desc: '只對做好的伴唱帶有效', icon: 'check', action: () => batchApproval(true) },
+      { label: '標記已確認', desc: '對時完成的歌才有效；需要重燒的確認後在背景燒錄', icon: 'check', action: () => batchApproval(true) },
       { label: '取消確認', action: () => batchApproval(false) },
       { label: '重新去人聲', desc: '之後需重新對時', action: () => runBatch('redoSeparate') },
       { label: '重新對時', desc: '重新抓每個字的時間；缺歌詞的略過，已確認會失效', action: () => runBatch('realign') },
@@ -89,7 +89,9 @@
   async function doExport() {
     exporting = true
     const res = await store.run(() =>
-      api<{ added: string[]; removed: string[]; kept: number; skipped: string[]; failed: string[] }>('/export', { method: 'POST' }),
+      api<{ added: string[]; removed: string[]; kept: number; skipped: string[]; failed: string[]; waiting?: string[] }>('/export', {
+        method: 'POST',
+      }),
     )
     exporting = false
     if (!res) return
@@ -103,7 +105,8 @@
       res.skipped.length ? `${res.skipped.length} 個檔案因為目的地已有同名的其他檔案而略過` : '',
       res.failed.length ? `${res.failed.join('、')} 的原曲音訊做不出來（只匯出伴唱帶）` : '',
     ].filter(Boolean)
-    store.notify(`匯出完成：${parts.join('、') || '沒有已確認的伴唱帶'}` + (problems.length ? `；${problems.join('；')}` : ''), problems.length > 0)
+    const waiting = res.waiting?.length ? `；${res.waiting.length} 首正在燒錄，燒好後再匯出一次` : ''
+    store.notify(`匯出完成：${parts.join('、') || '沒有新的檔案'}${waiting}` + (problems.length ? `；${problems.join('；')}` : ''), problems.length > 0)
   }
 </script>
 

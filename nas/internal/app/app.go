@@ -273,7 +273,11 @@ func (a *App) exportSongs() []export.Song {
 			continue
 		}
 		s := export.Song{ID: id, Title: v.Title, Artist: v.Artist}
-		if v.Approval.Status == planner.Approved {
+		switch {
+		case v.Approval.Status != planner.Approved:
+		case v.Status.Karaoke != planner.Done:
+			s.Hold = true // 確認後還在重燒：等燒好再換
+		default:
 			s.Video = a.exportVideo(id)
 			if original {
 				s.Original = a.originalAudio(id)
@@ -284,7 +288,7 @@ func (a *App) exportSongs() []export.Song {
 	return out
 }
 
-// exportVideo 是伴唱帶成品的路徑（沒有時為空）。
+// exportVideo 是伴唱帶成品的路徑（沒有時為空）。只有伴唱帶是最新的（燒好了）才匯出。
 func (a *App) exportVideo(id string) string {
 	sg, ok := a.Store.Song(id)
 	if !ok {
@@ -292,9 +296,6 @@ func (a *App) exportVideo(id string) string {
 	}
 	if rec := sg.Stages.Render[song.TargetInstrumental]; rec != nil && rec.Video.Name != "" {
 		return a.Store.SongPath(id, rec.Video.Name)
-	}
-	if sep := sg.Stages.Separate; sg.Info.Prebuilt && sep != nil && sep.Instrumental.Name != "" {
-		return a.Store.SongPath(id, sep.Instrumental.Name) // 還沒燒錄過的卡拉 OK 版舊歌：去人聲的結果就是伴唱帶
 	}
 	return ""
 }
@@ -359,6 +360,12 @@ func (a *App) Export(ctx context.Context) (export.Result, error) {
 	}
 	res, err := a.Exporter.Sync(a.Store.Library(), songs)
 	res.Failed = append(res.Failed, failed...)
+	for _, s := range songs {
+		if s.Hold { // 已確認之後才變成需要重燒（改名、字型、字幕大小…）：現在排燒錄
+			a.renderApproved(s.ID)
+			res.Waiting = append(res.Waiting, s.Title)
+		}
+	}
 	a.invalidateAll() // 每首歌的「已匯出」狀態
 	return res, err
 }
