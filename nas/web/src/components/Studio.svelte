@@ -558,7 +558,7 @@
       let v: LyricsViews | null = null
       for (const [i, body] of [...edits].sort((a, b) => a[0] - b[0])) {
         v = await api<LyricsViews>(`/songs/${enc(id)}/lines/${i}`, { method: 'PATCH', body })
-        if (body.text !== undefined) textChanged = true
+        if (body.text !== undefined) textChanged = alignSoon = true // NAS 稍後自動重新對時
       }
       if (v) {
         lines = v.doc.lines
@@ -623,6 +623,8 @@
 
   async function watchJob(j: JobSummary) {
     // 自動對時、對時檢查、燒錄做完：換上新的時間與檢查結果（有還沒儲存的調整就不動，免得蓋掉）
+    // 對時（或已經排著、會一起對時的製作伴唱帶）結束了
+    if (j.song === id && j.steps.some((s) => s === 'align' || s === 'karaoke') && !['queued', 'running'].includes(j.status)) alignSoon = false
     if (j.song === id && j.status === 'done' && j.steps.some((s) => ['align', 'check', 'karaoke'].includes(s))) {
       if (!dirty) await fetchData().catch(() => {})
       else if (j.steps.includes('align')) store.notify('重新對時完成：儲存或放棄修改後就會看到新的時間')
@@ -704,7 +706,8 @@
   let approved = $derived(song?.approval.status === 'approved')
   // 確認看的是對時：對時是最新的（只需重燒也可以）就能確認，確認後在背景燒錄
   let canApprove = $derived(['done', 'needs_render'].includes(song?.status.karaoke ?? ''))
-  let aligning = $derived(Boolean(song?.job?.steps.includes('align')))
+  let alignSoon = $state(false) // 存了改過的歌詞，NAS 稍後（約 1.5 秒）才排對時
+  let aligning = $derived(alignSoon || Boolean(song?.job?.steps.includes('align')))
   let unsavedText = $derived([...edits.values()].some((e) => e.text !== undefined))
   let fontFamily = $derived(song?.font ? `kara-${song.font.id.slice(0, 12)}` : '')
 </script>
