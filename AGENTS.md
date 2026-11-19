@@ -84,3 +84,12 @@ cd worker && pytest && ruff check                         # worker（不需要�
 - **標題畫面**：NAS 的 `planner`（`TitleCard`：[歌名, 演唱者(, 備註)]）決定內容，worker 的 `subtitles.build` 畫出來
 - **改字幕樣式**：worker 的 `subtitles.Style`；要調 `versions.json` 的 `render`（所有伴唱帶變成只需重燒）
 - **待辦**：`tasks/todo.md`；完成或新增功能後同步更新
+
+## 作品集（apex-code）
+
+本專案列在 zoosewu 的作品集：https://zoosewu.github.io/apex-code/
+- 截圖：依 https://github.com/zoosewu/apex-code/blob/main/docs/SCREENSHOTS.md 放在 `docs/screenshots/`；
+  介面有明顯改變時一併更新截圖與 captions.json
+- 要顯示「作者的其他專案」時：依 https://github.com/zoosewu/apex-code/blob/main/docs/API.md 讀取 API，不要把清單寫死在本專案
+- 重新產生截圖：`cd nas/web && npm run screenshots`（自己寫的示範資料 + 假的 AI 伺服器，不需要顯示卡；
+  需要 go、ffmpeg、Noto Sans CJK，Chromium 用 `CHROME` 指定）

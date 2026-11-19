@@ -8,12 +8,14 @@
     "build": "vite build && node -e \"require('fs').writeFileSync('../internal/api/dist/.gitkeep', '')\"",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
-    "types": "npx -y openapi-typescript@7 ../../docs/openapi.json -o src/lib/api-types.ts"
+    "types": "npx -y openapi-typescript@7 ../../docs/openapi.json -o src/lib/api-types.ts",
+    "screenshots": "bash scripts/screenshots.sh"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@tsconfig/svelte": "^5.0.8",
     "@types/node": "^24.13.3",
+    "playwright-core": "^1.56.1",
     "svelte": "^5.57.0",
     "svelte-check": "^4.7.6",
     "typescript": "~6.0.2",

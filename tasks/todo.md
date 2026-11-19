@@ -386,3 +386,10 @@ Playwright 把每個畫面、對話框、選單在手機 / 平板直式 / 平板
 - [x] 前端：歌詞編輯器只剩「儲存」；播放畫面在伴唱帶過期時預設模擬、對時 / 檢查 / 燒錄完成自動更新、提示「正在重新對時…」；匯出提示燒錄中
 - [x] 測試：go test -race、npm check；api 端對端（自動對時不燒錄、先 align 優先再 check、確認後燒錄、改名後匯出先留舊檔）；Playwright 歌詞編輯器流程
 - [x] 播放畫面內改歌詞：存檔後馬上顯示「正在重新對時…」（不等 NAS 1.5 秒後才排的工作），約 4 秒後自動換上新時間、提示消失（Playwright 驗證）
+
+## 接入 apex-code（作品集）
+
+- [x] docs/screenshots/：01-library、02-studio、03-lyrics-editor、04-settings（1280×800）＋ captions.json（中英）
+- [x] nas/web/scripts/screenshots.{sh,mjs}（npm run screenshots）：自己寫的示範資料 + fakeworker 跑完流程再截圖，可重跑
+- [x] AGENTS.md 加「作品集（apex-code）」段落
+- [x] 順便修正：處理狀態面板的步驟名稱沒有「對時」（自動對時的工作顯示成空白）

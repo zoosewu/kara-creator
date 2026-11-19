@@ -1,0 +1,18 @@
+{
+  "01-library": {
+    "zh-TW": "曲庫：資料夾整理、每首歌的處理進度與播放",
+    "en": "Library: folders, per-song progress and playback"
+  },
+  "02-studio": {
+    "zh-TW": "播放畫面：邊聽邊調整每句的時間，逐字填色的字幕與假名、翻譯即時預覽",
+    "en": "Studio: adjust line timing while listening, with live word-by-word subtitles, furigana and translations"
+  },
+  "03-lyrics-editor": {
+    "zh-TW": "歌詞編輯器：演唱者、讀音、翻譯一句一句編輯",
+    "en": "Lyrics editor: singers, readings and translations line by line"
+  },
+  "04-settings": {
+    "zh-TW": "設定：字幕大小與字型，即時預覽",
+    "en": "Settings: subtitle size and fonts with a live preview"
+  }
+}
