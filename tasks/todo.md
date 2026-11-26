@@ -409,3 +409,10 @@ Playwright 把每個畫面、對話框、選單在手機 / 平板直式 / 平板
 - [x] 同步狀態：backup.Status（mode、last_run/commit/push、unpushed、error，存 cache/backup-status.json）；GET /backup、POST /backup/sync、SSE backup；標題列雲朵圖示（失敗才有文字）
 - [x] 順便修正：push 失敗後沒有新變動就不會再 push（日誌卻說下次再試）；兩次收尾同時跑會搶同一個 git repo（加鎖）
 - [x] 測試：backup（狀態、push 重試、重開讀回、匯出）、api 端對端（同步、匯出、409/overwrite、壞檔 400、沒有的排下載並清掉暫存）；Playwright（失敗→修好→立即同步、匯出檔名、拖進曲庫、確認覆蓋、設定選錯檔）
+
+## 修正：資料備份一直沒 push 上去（正式環境 ahead 421）
+
+- [x] 原因 1：entrypoint 把金鑰複製到 $HOME/.ssh（/home/kara），但 ssh 只看系統帳號的家目錄（root 是 /root），金鑰與 accept-new 都沒用到 → Host key verification failed；PUID 時更是 No user exists for uid
+- [x] 修正：寫 $HOME/.ssh/kara_config（絕對路徑的 IdentityFile、UserKnownHostsFile、accept-new，有使用者的 config 就 Include），export GIT_SSH_COMMAND；PUID 沒有帳號時補一筆 /etc/passwd。用 kara-nas:dev 映像測 root 與 PUID：主機金鑰自動記下、金鑰有送出（假金鑰被 GitHub 拒絕 = 驗證走到最後一步）；舊腳本在 PUID 時重現 No user exists
+- [x] 原因 2：同步狀態只記自己的 Unpushed，NAS 更新前累積的 421 個 commit 看不到、也不會補 push；修正：問 git（@{upstream}..HEAD，沒有追蹤分支時有 commit 就算），push 加 -u；NAS 啟動時有還沒 push 的就馬上同步一次；前端顯示「有備份還沒推上去」
+- [x] go test -race、npm check 通過；backup 測試加上「狀態檔不見了也從 git 看出還沒 push」

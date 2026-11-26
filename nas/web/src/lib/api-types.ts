@@ -717,7 +717,7 @@ export interface components {
             pending: boolean;
             /** @description 正在同步 */
             running: boolean;
-            /** @description 有 commit 還沒 push 上去（上次 push 失敗） */
+            /** @description 有 commit 還沒 push 上去（push 失敗過、或 NAS 啟動時發現有之前累積的） */
             unpushed?: boolean;
         };
         ConvertRequest: {

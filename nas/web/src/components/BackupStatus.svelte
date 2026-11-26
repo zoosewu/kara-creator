@@ -14,6 +14,7 @@
     if (!b) return ''
     if (b.running) return '資料備份同步中…'
     if (b.error) return '資料備份同步失敗'
+    if (b.unpushed) return '有備份還沒推上去'
     if (b.pending) return '有變更，稍後同步'
     if (b.mode === 'local') return '資料備份只存在 NAS 上（data/ 不是 git repo）'
     const at = b.mode === 'remote' ? b.last_push : b.last_commit || b.last_run

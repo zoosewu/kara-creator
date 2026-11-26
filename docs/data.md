@@ -284,7 +284,9 @@ container 裡要讓 export 和曲庫在同一個掛載點（`/library`），clon
 
 能重做一次的資料（歌單、影片連結、歌詞、對時）寫到 `data/`（預設 `<library>/data`，`--data` 可以改）。
 它本身是另一個**私人** git repo：是 git repo 時自動 commit，有 remote 就 push（push 失敗只記錄，下次再試；
-上次沒 push 上去的 commit，下次就算沒有新變動也會再 push）。曲庫有變動、安靜一段時間後（或佇列清空後）同步一次。
+還沒 push 上去的 commit（問 git：和追蹤的遠端分支比；從沒 push 成功過時有 commit 就算），下次就算沒有新變動也會再 push，
+NAS 啟動時發現有也會馬上補一次）。push 用的 SSH 金鑰見 `deploy/nas-entrypoint.sh`：寫一份絕對路徑的設定給 `GIT_SSH_COMMAND`，
+不管 container 用 root 或 PUID 執行都讀得到（ssh 本身不看 $HOME）。曲庫有變動、安靜一段時間後（或佇列清空後）同步一次。
 
 同步狀態（`GET /api/v1/backup`，標題列的雲朵圖示）存在 `cache/backup-status.json`，NAS 重開後也看得到：
 `mode`（`local` = data/ 不是 git repo、`git` = 沒有遠端只 commit、`remote` = commit 並 push）、

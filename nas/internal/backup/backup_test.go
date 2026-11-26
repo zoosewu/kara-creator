@@ -137,6 +137,11 @@ func TestStatusAndPushRetry(t *testing.T) {
 	if s := b.Status(); s.LastRun == "" || s.LastCommit == "" || s.LastPush != "" || !s.Unpushed || !strings.HasPrefix(s.Error, "push 失敗") {
 		t.Fatalf("push 失敗：%+v", s)
 	}
+	// 狀態檔不見了（例如 NAS 更新前累積的）：問 git 也知道有還沒 push 的
+	_ = os.Remove(statusPath)
+	if s := (&Backup{Store: st, Dir: data, StatusPath: statusPath}).Status(); !s.Unpushed {
+		t.Fatalf("要從 git 看出還沒 push：%+v", s)
+	}
 	run(data, "remote", "set-url", "origin", remote)
 	if ok, _ := b.Publish(context.Background(), "沒有變動", logf); ok {
 		t.Fatal("沒有變動不該 commit")
@@ -148,6 +153,9 @@ func TestStatusAndPushRetry(t *testing.T) {
 	reopened := &Backup{Store: st, Dir: data, StatusPath: statusPath}
 	if r := reopened.Status(); r.LastPush != s.LastPush || r.LastCommit != s.LastCommit {
 		t.Fatalf("重開後要讀回上次的狀態：%+v", r)
+	}
+	if s := (&Backup{Store: st, Dir: data, StatusPath: filepath.Join(dir, "none.json")}).Status(); s.Unpushed {
+		t.Fatalf("push 上去之後就沒有還沒 push 的：%+v", s)
 	}
 	if s := (&Backup{Store: st, Dir: filepath.Join(dir, "plain")}).Status(); s.Mode != ModeLocal {
 		t.Fatalf("%+v", s)

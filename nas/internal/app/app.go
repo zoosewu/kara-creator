@@ -179,6 +179,9 @@ func (a *App) WorkerHandler() http.Handler { return a.Sched.Handler() }
 func (a *App) Run(ctx context.Context) {
 	a.backfillLineLyrics()
 	a.pruneListen()
+	if a.Backup.Status().Unpushed { // 之前累積了沒 push 上去的備份（例如 push 一直失敗）：啟動時補一次，失敗也馬上看得到
+		a.runWrapup("補上還沒 push 的備份")
+	}
 	go a.Sched.Run(ctx)
 	a.Jobs.Start()
 	go func() {

@@ -122,7 +122,7 @@ type Status struct {
 	LastRun    string `json:"last_run,omitempty" doc:"最後一次寫出備份的時間"`
 	LastCommit string `json:"last_commit,omitempty" doc:"最後一次 commit 的時間"`
 	LastPush   string `json:"last_push,omitempty" doc:"最後一次成功 push 的時間"`
-	Unpushed   bool   `json:"unpushed,omitempty" doc:"有 commit 還沒 push 上去（上次 push 失敗）"`
+	Unpushed   bool   `json:"unpushed,omitempty" doc:"有 commit 還沒 push 上去（push 失敗過、或 NAS 啟動時發現有之前累積的）"`
 	Error      string `json:"error,omitempty" doc:"最後一次失敗的原因（commit 或 push）；成功後清掉"`
 }
 
@@ -141,7 +141,9 @@ func (b *Backup) loadLocked() *Status {
 				_ = json.Unmarshal(data, b.status)
 			}
 		}
-		b.status.Mode = b.mode(context.Background())
+		ctx := context.Background()
+		b.status.Mode = b.mode(ctx)
+		b.status.Unpushed = b.status.Mode == ModeRemote && b.unpushed(ctx)
 	}
 	return b.status
 }
@@ -372,8 +374,8 @@ func (b *Backup) Publish(ctx context.Context, message string, log func(string)) 
 			}
 		})
 	}
-	if mode == ModeRemote && (committed || b.Status().Unpushed) {
-		if _, err := b.git(ctx, 3*time.Minute, "push", "-q", "origin", "HEAD"); err != nil {
+	if mode == ModeRemote && (committed || b.unpushed(ctx)) {
+		if _, err := b.git(ctx, 3*time.Minute, "push", "-q", "-u", "origin", "HEAD"); err != nil {
 			log("  [!] 資料備份 push 失敗（下次會再試）：" + err.Error())
 			b.update(func(s *Status) { s.Unpushed, s.Error = true, "push 失敗："+err.Error() })
 		} else {
@@ -383,6 +385,16 @@ func (b *Backup) Publish(ctx context.Context, message string, log func(string)) 
 		}
 	}
 	return committed, nil
+}
+
+// unpushed 問 git 有沒有還沒 push 上去的 commit（不只看自己記的狀態：NAS 更新前累積的、或狀態檔不見了也算得到）。
+// 還沒有追蹤的遠端分支（從來沒 push 成功過）時，有 commit 就算。
+func (b *Backup) unpushed(ctx context.Context) bool {
+	if _, err := b.git(ctx, time.Minute, "rev-parse", "-q", "--verify", "HEAD"); err != nil {
+		return false // 還沒有任何 commit
+	}
+	out, err := b.git(ctx, time.Minute, "rev-list", "--count", "@{upstream}..HEAD")
+	return err != nil || strings.TrimSpace(out) != "0"
 }
 
 func (b *Backup) git(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
