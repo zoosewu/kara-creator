@@ -393,3 +393,10 @@ Playwright 把每個畫面、對話框、選單在手機 / 平板直式 / 平板
 - [x] nas/web/scripts/screenshots.{sh,mjs}（npm run screenshots）：自己寫的示範資料 + fakeworker 跑完流程再截圖，可重跑
 - [x] AGENTS.md 加「作品集（apex-code）」段落
 - [x] 順便修正：處理狀態面板的步驟名稱沒有「對時」（自動對時的工作顯示成空白）
+
+## setup.ps1 已經裝好的部分快速跳過
+
+- [x] PyTorch：看 site-packages 裡的 torch／torchaudio-<版本>+<cuda>.dist-info\RECORD，不 import torch
+- [x] kara-worker 與相依套件：.venv\.kara-setup 記下 pyproject.toml、constraints.txt 的雜湊與 Python／CUDA／torch 版本，相同而且有 kara-worker.exe 就不跑 pip；全部成功才寫入
+- [x] 有安裝東西時才做最後的顯示卡檢查；加 -Force（重裝 PyTorch 與相依套件）
+- [x] 用 Linux 版 pwsh 7.5.4 + 假的 python／py 模擬：第一次、全部裝好（0.3 秒、不呼叫 Python）、pyproject 改了、torch 被換成 CPU 版、-Force、kara-worker.exe 不見、上次中斷，結果都正確；沒在 Windows 實機跑

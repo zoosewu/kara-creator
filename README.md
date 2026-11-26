@@ -77,7 +77,7 @@ cd kara-creator\worker
 模型 `models`（Whisper、Demucs、MMS，約 5 GB，第一次處理時下載）、快取 `cache`（輸入檔、字型、pip 下載的安裝檔）。
 位置在 `worker\env.ps1`；Python 本體（winget 安裝的）仍在系統的位置。
 
-更新：`git pull` 後再執行一次 `setup.ps1`，然後啟動 `worker.ps1`。其他參數見 `.\worker.ps1 --help`（例如 `--channels`、`--device cpu`）。
+更新：`git pull` 後再執行一次 `setup.ps1`（已經裝好的部分只檢查一下就跳過，相依套件有改才重裝；環境壞掉時用 `.\setup.ps1 -Force`），然後啟動 `worker.ps1`。其他參數見 `.\worker.ps1 --help`（例如 `--channels`、`--device cpu`）。
 
 ## 使用
 
