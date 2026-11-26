@@ -17,6 +17,8 @@ export type EditorLine = S['EditorLine']
 export type Segment = S['Segment']
 export type Font = S['Font']
 export type System = S['System']
+export type BackupView = S['BackupView']
+export type ImportResult = S['ImportResult']
 
 export class ApiError extends Error {
   status: number

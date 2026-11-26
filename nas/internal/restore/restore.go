@@ -195,67 +195,96 @@ func apply(st *store.Store, id string, e Entry, substituted bool, opt Options, r
 		return err
 	}
 
-	// 歌詞
-	var doc *lyrics.Document
+	var raw []byte
 	if e.Lyrics != "" {
-		raw, err := os.ReadFile(filepath.Join(opt.Data, e.Lyrics))
+		var err error
+		if raw, err = os.ReadFile(filepath.Join(opt.Data, e.Lyrics)); err != nil {
+			return err
+		}
+	}
+	var t *backup.TimingJSON
+	if e.Timing != "" {
+		data, err := os.ReadFile(filepath.Join(opt.Data, e.Timing))
 		if err != nil {
 			return err
 		}
-		parsed := lyrics.Parse(string(raw))
-		doc = &parsed
-		path := st.SongPath(id, song.FileLyrics)
-		if _, err := os.Stat(path); opt.Overwrite || errors.Is(err, os.ErrNotExist) {
-			if err := store.WriteFile(path, []byte(lyrics.Serialize(parsed))); err != nil {
-				return err
-			}
-			rep.Lyrics++
+		t = &backup.TimingJSON{}
+		if err := json.Unmarshal(data, t); err != nil {
+			return fmt.Errorf("%s：%w", e.Timing, err)
 		}
 	}
-
-	// 對時（換了來源的歌不沿用時間）
-	if e.Timing == "" || doc == nil {
-		return nil
+	res, err := ApplyContent(st, id, raw, t, substituted, opt.Overwrite, opt.AlignVer)
+	if err != nil {
+		return err
 	}
-	if substituted {
+	if res.Lyrics {
+		rep.Lyrics++
+	}
+	if res.Timing {
+		rep.Timing++
+	}
+	switch {
+	case res.Realign && substituted:
 		logf("  . %s：影片來源換過，製作時會重新對時（不沿用備份的時間）", e.Display.Title)
-		rep.Realign = append(rep.Realign, e.ID)
-		return nil
-	}
-	path := st.SongPath(id, song.FileAlignment)
-	if _, err := os.Stat(path); !opt.Overwrite && err == nil {
-		return nil
-	}
-	al, ok, err := readTiming(filepath.Join(opt.Data, e.Timing), *doc)
-	if err != nil {
-		return err
-	}
-	if !ok || al.Restored.Method != opt.AlignVer {
+	case res.Realign:
 		logf("  [!] %s：備份的對時方法較舊或歌詞對不上，製作時會重新對時", e.Display.Title)
+	}
+	if res.Realign {
 		rep.Realign = append(rep.Realign, e.ID)
 	}
-	data, err := json.MarshalIndent(al, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := store.WriteFile(path, append(data, '\n')); err != nil {
-		return err
-	}
-	rep.Timing++
 	return nil
 }
 
-// readTiming 讀備份的對時，寫成「從資料備份還原」的 alignment.json。
-// ok 為 false 代表歌詞和對時當下不同（製作時會重新對時）。
-func readTiming(path string, doc lyrics.Document) (*timing.Alignment, bool, error) {
-	raw, err := os.ReadFile(path)
+// Applied 是套用歌詞與對時的結果。
+type Applied struct {
+	Lyrics  bool // 寫了歌詞
+	Timing  bool // 寫了對時
+	Realign bool // 對時不能沿用（方法較舊、歌詞對不上、換了來源），製作時會重新對時
+}
+
+// ApplyContent 把歌詞（存檔格式的文字，nil = 沒有）與對時套到曲庫裡的歌（id）上：資料備份還原與單首歌匯入共用。
+// 對時寫成「從資料備份還原」的 alignment.json：歌詞、語言、方法都相同時直接沿用，不必重新對時。
+// overwrite 為 false 時，已經有的歌詞與對時不動；substituted（換了影片來源）時不沿用時間。
+func ApplyContent(st *store.Store, id string, raw []byte, t *backup.TimingJSON, substituted, overwrite bool, alignVer int) (Applied, error) {
+	var res Applied
+	if raw == nil {
+		return res, nil
+	}
+	doc := lyrics.Parse(string(raw))
+	path := st.SongPath(id, song.FileLyrics)
+	if _, err := os.Stat(path); overwrite || errors.Is(err, os.ErrNotExist) {
+		if err := store.WriteFile(path, []byte(lyrics.Serialize(doc))); err != nil {
+			return res, err
+		}
+		res.Lyrics = true
+	}
+	if t == nil {
+		return res, nil
+	}
+	if substituted {
+		res.Realign = true
+		return res, nil
+	}
+	path = st.SongPath(id, song.FileAlignment)
+	if _, err := os.Stat(path); !overwrite && err == nil {
+		return res, nil
+	}
+	al, ok := timingFrom(*t, doc)
+	res.Realign = !ok || al.Restored.Method != alignVer
+	data, err := json.MarshalIndent(al, "", "  ")
 	if err != nil {
-		return nil, false, err
+		return res, err
 	}
-	var t backup.TimingJSON
-	if err := json.Unmarshal(raw, &t); err != nil {
-		return nil, false, fmt.Errorf("%s：%w", path, err)
+	if err := store.WriteFile(path, append(data, '\n')); err != nil {
+		return res, err
 	}
+	res.Timing = true
+	return res, nil
+}
+
+// timingFrom 把備份的對時寫成「從資料備份還原」的 alignment.json。
+// ok 為 false 代表歌詞和對時當下不同（製作時會重新對時）。
+func timingFrom(t backup.TimingJSON, doc lyrics.Document) (*timing.Alignment, bool) {
 	texts := doc.Texts()
 	var rubies [][]lyrics.Ruby
 	for _, ln := range doc.LyricLines() {
@@ -276,7 +305,7 @@ func readTiming(path string, doc lyrics.Document) (*timing.Alignment, bool, erro
 		lines = []wp.Line{}
 	}
 	return &timing.Alignment{Lines: lines, Adjustments: adj, Restored: restored, Run: t.Run, Language: t.Language,
-		Method: t.Method, Model: t.Model, Lyrics: restored.Lyrics}, ok, nil
+		Method: t.Method, Model: t.Model, Lyrics: restored.Lyrics}, ok
 }
 
 // Read 讀備份。

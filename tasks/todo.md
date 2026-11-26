@@ -400,3 +400,12 @@ Playwright 把每個畫面、對話框、選單在手機 / 平板直式 / 平板
 - [x] kara-worker 與相依套件：.venv\.kara-setup 記下 pyproject.toml、constraints.txt 的雜湊與 Python／CUDA／torch 版本，相同而且有 kara-worker.exe 就不跑 pip；全部成功才寫入
 - [x] 有安裝東西時才做最後的顯示卡檢查；加 -Force（重裝 PyTorch 與相依套件）
 - [x] 用 Linux 版 pwsh 7.5.4 + 假的 python／py 模擬：第一次、全部裝好（0.3 秒、不呼叫 Python）、pyproject 改了、torch 被換成 CPU 版、-Force、kara-worker.exe 不見、上次中斷，結果都正確；沒在 Windows 實機跑
+
+## 單首歌匯入 / 匯出、資料備份的同步狀態
+
+- [x] 匯出檔 .kara.json（backup.SongFile）：資訊、網址、歌詞、時間軸；不含確認。backup 抽出 collect（資料備份與匯出共用）
+- [x] 匯入：已經有的套用（有內容時 409 → 前端確認 → overwrite），沒有的排下載（download → separate → align），檔案暫存 cache/imports/；restore 抽出 ApplyContent（還原與匯入共用）
+- [x] 前端：「⋯」匯出這首歌；拖檔案進曲庫、設定裡選檔案匯入（主畫面不加按鈕）；drag.svelte.ts 不攔截外部檔案的 drop
+- [x] 同步狀態：backup.Status（mode、last_run/commit/push、unpushed、error，存 cache/backup-status.json）；GET /backup、POST /backup/sync、SSE backup；標題列雲朵圖示（失敗才有文字）
+- [x] 順便修正：push 失敗後沒有新變動就不會再 push（日誌卻說下次再試）；兩次收尾同時跑會搶同一個 git repo（加鎖）
+- [x] 測試：backup（狀態、push 重試、重開讀回、匯出）、api 端對端（同步、匯出、409/overwrite、壞檔 400、沒有的排下載並清掉暫存）；Playwright（失敗→修好→立即同步、匯出檔名、拖進曲庫、確認覆蓋、設定選錯檔）

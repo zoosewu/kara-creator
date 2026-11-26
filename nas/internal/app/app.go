@@ -56,15 +56,19 @@ type App struct {
 	ChangeDelay time.Duration
 	Now         func() time.Time
 
-	mu       sync.Mutex
-	views    map[string]*SongView // 每首歌的狀態快取；nil = 要重算
-	dirty    map[string]bool
-	flush    *time.Timer // 合併短時間內的多次變動，再送 song 事件
-	wrapup   *time.Timer
-	inflight map[string]chan struct{} // 正在算的讀音（快取鍵 → 算完時關閉）
-	names    map[string]string        // 每首歌在匯出資料夾裡的相對路徑（refreshNames 更新）
-	ytdlp    string                   // yt-dlp 版本
-	started  time.Time
+	mu     sync.Mutex
+	views  map[string]*SongView // 每首歌的狀態快取；nil = 要重算
+	dirty  map[string]bool
+	flush  *time.Timer // 合併短時間內的多次變動，再送 song 事件
+	wrapup *time.Timer
+	// 資料備份的同步狀態（BackupStatus）：有變動還沒同步、正在同步幾次
+	backupPending bool
+	backupRunning int
+	backupMu      sync.Mutex
+	inflight      map[string]chan struct{} // 正在算的讀音（快取鍵 → 算完時關閉）
+	names         map[string]string        // 每首歌在匯出資料夾裡的相對路徑（refreshNames 更新）
+	ytdlp         string                   // yt-dlp 版本
+	started       time.Time
 }
 
 // New 開啟曲庫、組裝所有元件（還沒開始執行，見 Run）。
@@ -121,7 +125,7 @@ func New(cfg config.Config) (*App, error) {
 
 	a.Pipe = pipeline.New(pipeline.Deps{Store: st, Media: a.Media, AI: a.Sched, Fonts: a.fontFor, Versions: a.Versions})
 	a.Exporter = &export.Exporter{Root: cfg.Export}
-	a.Backup = &backup.Backup{Store: st, Dir: cfg.Data}
+	a.Backup = &backup.Backup{Store: st, Dir: cfg.Data, StatusPath: st.Path(store.CacheDir, "backup-status.json")}
 	a.Down = &download.Downloader{Store: st, Media: a.Media, YTDLP: tool(cfg.Tools, "yt-dlp", "yt-dlp_linux", "yt-dlp_macos"),
 		Deno: optionalTool(cfg.Tools, "deno"), Node: optionalTool(cfg.Tools, "node"), FFmpeg: filepath.Dir(a.Media.FFmpeg)}
 	a.Inbox = &inbox.Inbox{Store: st, Media: a.Media, Log: func(s string) { log.Print(s) }}
@@ -250,6 +254,10 @@ func (a *App) touched() {
 	if a.wrapup != nil {
 		a.wrapup.Stop()
 	}
+	if !a.backupPending {
+		a.backupPending = true
+		go a.publishBackup()
+	}
 	a.wrapup = time.AfterFunc(a.ChangeDelay, func() {
 		if a.Jobs.Idle() { // 還有工作在跑：等佇列清空時一起收尾
 			a.runWrapup("曲庫有變動")
@@ -258,7 +266,20 @@ func (a *App) touched() {
 }
 
 func (a *App) runWrapup(reason string) {
+	a.mu.Lock()
+	a.backupPending = false
+	a.backupRunning++
+	a.mu.Unlock()
+	a.publishBackup()
 	a.Jobs.RunSystem("資料備份（"+reason+"）", func(ctx context.Context, logf func(string)) error {
+		defer func() {
+			a.mu.Lock()
+			a.backupRunning--
+			a.mu.Unlock()
+			a.publishBackup()
+		}()
+		a.backupMu.Lock() // 同時有兩次收尾時一個一個來（git 不能同時操作同一個 repo）
+		defer a.backupMu.Unlock()
 		return a.Backup.Run(ctx, logf)
 	})
 }

@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/api/v1/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 資料備份的同步狀態
+         * @description 最後一次寫出、commit、push 的時間與錯誤；有變動還沒同步、正在同步。狀態改變時送 backup 事件。
+         */
+        get: operations["get-backup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backup/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 馬上同步資料備份
+         * @description 不等安靜一段時間，馬上寫出、commit、push。
+         */
+        post: operations["sync-backup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/export": {
         parameters: {
             query?: never;
@@ -290,6 +330,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/songs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 匯入一首歌
+         * @description 曲庫裡已經有同一支影片：套用歌詞與時間（已經有歌詞或時間、沒給 overwrite 時回 409）。還沒有：排下載工作，下載、去人聲後套用。時間軸的歌詞、語言、對時方法都相同就直接沿用，不必重新對時。
+         */
+        post: operations["import-song"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/songs/{id}": {
         parameters: {
             query?: never;
@@ -387,6 +447,26 @@ export interface paths {
          * @description 只列有疑慮的句子；對時改過之後 checked 為 false。
          */
         get: operations["get-qa"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/songs/{id}/song-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 匯出一首歌
+         * @description 單首歌的匯出檔（.kara.json）：歌曲資訊、網址、歌詞、時間軸；不含影片與「已確認」。
+         */
+        get: operations["export-song"];
         put?: never;
         post?: never;
         delete?: never;
@@ -613,6 +693,33 @@ export interface components {
              */
             status: "approved" | "stale" | "";
         };
+        BackupView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/BackupView.json
+             */
+            readonly $schema?: string;
+            /** @description 最後一次失敗的原因（commit 或 push）；成功後清掉 */
+            error?: string;
+            /** @description 最後一次 commit 的時間 */
+            last_commit?: string;
+            /** @description 最後一次成功 push 的時間 */
+            last_push?: string;
+            /** @description 最後一次寫出備份的時間 */
+            last_run?: string;
+            /**
+             * @description local = data/ 不是 git repo；git = 沒有遠端，只 commit；remote = commit 並 push
+             * @enum {string}
+             */
+            mode: "local" | "git" | "remote";
+            /** @description 有變動還沒同步（安靜一段時間、或佇列清空後同步） */
+            pending: boolean;
+            /** @description 正在同步 */
+            running: boolean;
+            /** @description 有 commit 還沒 push 上去（上次 push 失敗） */
+            unpushed?: boolean;
+        };
         ConvertRequest: {
             /**
              * Format: uri
@@ -794,6 +901,32 @@ export interface components {
             nvenc: boolean;
             /** Format: int64 */
             vram_mb?: number;
+        };
+        ImportRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ImportRequest.json
+             */
+            readonly $schema?: string;
+            /** @description 匯出檔（.kara.json）的內容（格式見 docs/data.md「單首歌的匯出檔」） */
+            file: unknown;
+            /** @description 曲庫裡還沒有這首歌時，放進哪個資料夾（空字串 = 最上層） */
+            folder?: string;
+            /** @description 曲庫裡已經有這首歌、而且有歌詞或時間時，用檔案的覆蓋（沒給時回 409） */
+            overwrite?: boolean;
+        };
+        ImportResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ImportResult.json
+             */
+            readonly $schema?: string;
+            id: string;
+            /** @description 要先下載時的下載工作；下載完自動去人聲並套用 */
+            job?: components["schemas"]["Summary"];
+            title: string;
         };
         Info: {
             approval_history?: components["schemas"]["Approval"][];
@@ -1429,6 +1562,64 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "get-backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "sync-backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     export: {
         parameters: {
             query?: never;
@@ -2058,6 +2249,39 @@ export interface operations {
             };
         };
     };
+    "import-song": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "get-song": {
         parameters: {
             query?: never;
@@ -2287,6 +2511,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QAView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "export-song": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 歌曲 id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Error */

@@ -13,13 +13,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/zoosewu/kara-creator/nas/internal/library"
@@ -102,8 +101,69 @@ type TimingJSON struct {
 
 // Backup 寫資料備份。
 type Backup struct {
-	Store *store.Store
-	Dir   string // data/
+	Store      *store.Store
+	Dir        string // data/
+	StatusPath string // 同步狀態存在這裡（NAS 重開後也看得到上次的時間）；空字串 = 不存
+
+	mu     sync.Mutex
+	status *Status
+}
+
+// 同步方式（Status.Mode）。
+const (
+	ModeLocal  = "local"  // data/ 不是 git repo：只寫在 NAS 上
+	ModeGit    = "git"    // git repo，沒有遠端：只 commit
+	ModeRemote = "remote" // 有遠端：commit 並 push
+)
+
+// Status 是資料備份的同步狀態。
+type Status struct {
+	Mode       string `json:"mode" enum:"local,git,remote" doc:"local = data/ 不是 git repo；git = 沒有遠端，只 commit；remote = commit 並 push"`
+	LastRun    string `json:"last_run,omitempty" doc:"最後一次寫出備份的時間"`
+	LastCommit string `json:"last_commit,omitempty" doc:"最後一次 commit 的時間"`
+	LastPush   string `json:"last_push,omitempty" doc:"最後一次成功 push 的時間"`
+	Unpushed   bool   `json:"unpushed,omitempty" doc:"有 commit 還沒 push 上去（上次 push 失敗）"`
+	Error      string `json:"error,omitempty" doc:"最後一次失敗的原因（commit 或 push）；成功後清掉"`
+}
+
+// Status 回傳目前的同步狀態。
+func (b *Backup) Status() Status {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return *b.loadLocked()
+}
+
+func (b *Backup) loadLocked() *Status {
+	if b.status == nil {
+		b.status = &Status{}
+		if b.StatusPath != "" {
+			if data, err := os.ReadFile(b.StatusPath); err == nil {
+				_ = json.Unmarshal(data, b.status)
+			}
+		}
+		b.status.Mode = b.mode(context.Background())
+	}
+	return b.status
+}
+
+func (b *Backup) update(f func(s *Status)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s := b.loadLocked()
+	f(s)
+	if b.StatusPath != "" {
+		_ = store.WriteFile(b.StatusPath, dumps(*s))
+	}
+}
+
+func (b *Backup) mode(ctx context.Context) string {
+	if _, err := os.Stat(filepath.Join(b.Dir, ".git")); err != nil {
+		return ModeLocal
+	}
+	if remotes, _ := b.git(ctx, time.Minute, "remote"); strings.TrimSpace(remotes) != "" {
+		return ModeRemote
+	}
+	return ModeGit
 }
 
 // Stats 是一次備份的統計。
@@ -127,44 +187,22 @@ func (b *Backup) Snapshot() (Stats, error) {
 		if !ok {
 			continue
 		}
-		place := lib.Songs[id]
-		entry := SongJSON{ID: id, Info: sg.Info, Source: sourceOf(sg.Source)}
-		if entry.Info.Approved != nil {
-			entry.Info.Approved = &song.Approval{Fingerprint: entry.Info.Approved.Fingerprint, At: entry.Info.Approved.At}
-		}
-		if place != nil {
-			entry.Folder, entry.Order = ptr(place.Folder), place.Order
-		}
-		lyr, err := planner.ReadLyrics(b.Store, id)
+		entry, raw, t, err := collect(b.Store, id, sg)
 		if err != nil {
 			return st, err
 		}
-		var meta map[string]string
-		if lyr != nil {
-			meta = lyr.Meta
-			raw, err := os.ReadFile(b.Store.SongPath(id, song.FileLyrics))
-			if err != nil {
-				return st, err
-			}
+		if place := lib.Songs[id]; place != nil {
+			entry.Folder, entry.Order = ptr(place.Folder), place.Order
+		}
+		if raw != nil {
 			rel := LyricsDir + "/" + id + ".txt"
-			st.Changed += write(filepath.Join(b.Dir, rel), bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")))
+			st.Changed += write(filepath.Join(b.Dir, rel), raw)
 			entry.Lyrics, wanted[rel] = &rel, true
 			st.Lyrics++
 		}
-		entry.Display.Title, entry.Display.Artist, _ = planner.Display(sg, meta)
-		al, err := planner.ReadAlignment(b.Store, id)
-		if err != nil {
-			return st, err
-		}
-		if al != nil && len(al.Lines) > 0 {
-			adj, _ := json.Marshal(al.Adjustments)
-			if al.Adjustments == nil {
-				adj = []byte("[]")
-			}
-			t := TimingJSON{LyricsFingerprint: al.Lyrics, Language: al.Language, Model: al.Model, Method: al.Method,
-				Run: al.Run, Lines: al.Lines, Adjustments: adj}
+		if t != nil {
 			rel := TimingDir + "/" + id + ".json"
-			st.Changed += write(filepath.Join(b.Dir, rel), dumps(t))
+			st.Changed += write(filepath.Join(b.Dir, rel), dumps(*t))
 			entry.Timing, wanted[rel] = &rel, true
 			st.Timing++
 		}
@@ -193,6 +231,76 @@ func (b *Backup) Snapshot() (Stats, error) {
 		}
 	}
 	return st, nil
+}
+
+// collect 讀一首歌要備份的內容：歌曲資訊與來源（不含資料夾與檔案路徑）、歌詞原文（沒有時為 nil）、對時（還沒對時為 nil）。
+func collect(st *store.Store, id string, sg *song.Song) (SongJSON, []byte, *TimingJSON, error) {
+	entry := SongJSON{ID: id, Info: sg.Info, Source: sourceOf(sg.Source)}
+	if entry.Info.Approved != nil {
+		entry.Info.Approved = &song.Approval{Fingerprint: entry.Info.Approved.Fingerprint, At: entry.Info.Approved.At}
+	}
+	lyr, err := planner.ReadLyrics(st, id)
+	if err != nil {
+		return entry, nil, nil, err
+	}
+	var meta map[string]string
+	var raw []byte
+	if lyr != nil {
+		meta = lyr.Meta
+		if raw, err = os.ReadFile(st.SongPath(id, song.FileLyrics)); err != nil {
+			return entry, nil, nil, err
+		}
+		raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
+	}
+	entry.Display.Title, entry.Display.Artist, _ = planner.Display(sg, meta)
+	al, err := planner.ReadAlignment(st, id)
+	if err != nil || al == nil || len(al.Lines) == 0 {
+		return entry, raw, nil, err
+	}
+	adj, _ := json.Marshal(al.Adjustments)
+	if al.Adjustments == nil {
+		adj = []byte("[]")
+	}
+	return entry, raw, &TimingJSON{LyricsFingerprint: al.Lyrics, Language: al.Language, Model: al.Model, Method: al.Method,
+		Run: al.Run, Lines: al.Lines, Adjustments: adj}, nil
+}
+
+// SongFormat 是單首歌匯出檔（.kara.json）的格式名稱與版本。
+const (
+	SongFormat  = "kara-song"
+	SongVersion = 1
+)
+
+// SongFile 是單首歌的匯出檔：歌曲資訊、來源（網址）、歌詞、時間軸；不含影片，也不含「已確認」（到新的地方看過再確認）。
+type SongFile struct {
+	Format  string      `json:"format" enum:"kara-song"`
+	Version int         `json:"version"`
+	ID      string      `json:"id" doc:"歌曲 id（同一支影片在哪裡都一樣）"`
+	Info    song.Info   `json:"info"`
+	Display Display     `json:"display"`
+	Source  SourceJSON  `json:"source"`
+	Lyrics  *string     `json:"lyrics" doc:"歌詞（存檔格式）；沒有時為 null"`
+	Timing  *TimingJSON `json:"timing" doc:"時間軸；還沒對時為 null"`
+}
+
+// ExportSong 產生單首歌的匯出檔。
+func ExportSong(st *store.Store, id string) (SongFile, error) {
+	sg, ok := st.Song(id)
+	if !ok {
+		return SongFile{}, store.ErrNoSong
+	}
+	entry, raw, t, err := collect(st, id, sg)
+	if err != nil {
+		return SongFile{}, err
+	}
+	f := SongFile{Format: SongFormat, Version: SongVersion, ID: id, Info: entry.Info, Display: entry.Display,
+		Source: entry.Source, Timing: t}
+	f.Info.Approved, f.Info.History = nil, nil
+	if raw != nil {
+		text := string(raw)
+		f.Lyrics = &text
+	}
+	return f, nil
 }
 
 func sourceOf(s song.Source) SourceJSON {
@@ -230,9 +338,12 @@ func write(path string, data []byte) int {
 	return 1
 }
 
-// Publish 在 data/ 是 git repo 時 commit 並 push；push 失敗只記錄，不影響其他處理。回傳是否有新的 commit。
+// Publish 在 data/ 是 git repo 時 commit 並 push；失敗只記錄（同步狀態的 Error），不影響其他處理。回傳是否有新的 commit。
+// 上次 push 失敗留下的 commit，這次沒有新變動也會再 push 一次。
 func (b *Backup) Publish(ctx context.Context, message string, log func(string)) (bool, error) {
-	if _, err := os.Stat(filepath.Join(b.Dir, ".git")); errors.Is(err, fs.ErrNotExist) {
+	mode := b.mode(ctx)
+	b.update(func(s *Status) { s.Mode = mode })
+	if mode == ModeLocal {
 		log("  . data/ 不是 git repo，略過 commit")
 		return false, nil
 	}
@@ -243,22 +354,35 @@ func (b *Backup) Publish(ctx context.Context, message string, log func(string)) 
 	if err != nil {
 		return false, err
 	}
-	if strings.TrimSpace(status) == "" {
-		return false, nil
+	committed := false
+	if strings.TrimSpace(status) != "" {
+		if _, err := b.git(ctx, time.Minute, "commit", "-q", "-m", message); err != nil {
+			log("  [!] 資料備份 commit 失敗：" + err.Error())
+			b.update(func(s *Status) { s.Error = "commit 失敗：" + err.Error() })
+			return false, nil
+		}
+		log("  . 資料備份已 commit：" + message)
+		committed = true
+		now := time.Now().Format(time.RFC3339)
+		b.update(func(s *Status) {
+			s.LastCommit = now
+			s.Unpushed = mode == ModeRemote
+			if mode == ModeGit {
+				s.Error = ""
+			}
+		})
 	}
-	if _, err := b.git(ctx, time.Minute, "commit", "-q", "-m", message); err != nil {
-		log("  [!] 資料備份 commit 失敗：" + err.Error())
-		return false, nil
-	}
-	log("  . 資料備份已 commit：" + message)
-	if remotes, _ := b.git(ctx, time.Minute, "remote"); strings.TrimSpace(remotes) != "" {
+	if mode == ModeRemote && (committed || b.Status().Unpushed) {
 		if _, err := b.git(ctx, 3*time.Minute, "push", "-q", "origin", "HEAD"); err != nil {
 			log("  [!] 資料備份 push 失敗（下次會再試）：" + err.Error())
+			b.update(func(s *Status) { s.Unpushed, s.Error = true, "push 失敗："+err.Error() })
 		} else {
 			log("  . 資料備份已 push")
+			now := time.Now().Format(time.RFC3339)
+			b.update(func(s *Status) { s.LastPush, s.Unpushed, s.Error = now, false, "" })
 		}
 	}
-	return true, nil
+	return committed, nil
 }
 
 func (b *Backup) git(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
@@ -285,6 +409,8 @@ func (b *Backup) Run(ctx context.Context, log func(string)) error {
 		changed = "有變動"
 	}
 	log(fmt.Sprintf("  . 資料備份：%d 首、歌詞 %d、對時 %d（%s）", st.Songs, st.Lyrics, st.Timing, changed))
+	now := time.Now().Format(time.RFC3339)
+	b.update(func(s *Status) { s.LastRun = now })
 	_, err = b.Publish(ctx, "自動備份 "+time.Now().Format("2006-01-02 15:04"), log)
 	return err
 }

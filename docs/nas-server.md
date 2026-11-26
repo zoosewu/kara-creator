@@ -113,6 +113,8 @@ kara-nas restore [--overwrite] [--replace 歌曲id=網址]   # 從資料備份�
 | `GET /library` | 前端初次載入：資料夾、所有歌的摘要（含各階段狀態、疑慮數、目前的工作）、設定、worker 清單、工作清單 |
 | `GET /songs` · `GET /songs/{id}` | 歌曲摘要 / 詳細（含 export 檔名、可播放的媒體清單） |
 | `POST /songs` | 新增：`{url, folder, lyrics, make, prebuilt}` → 下載工作（`make=true` 一路做到伴唱帶） |
+| `GET /songs/{id}/song-file` | 單首歌的匯出檔（.kara.json：資訊、網址、歌詞、時間軸），格式見 data.md |
+| `POST /songs/import` | 匯入單首歌：`{file, folder, overwrite}`；已經有的套用（有歌詞或時間時沒給 overwrite 回 409），沒有的排下載 |
 | `PATCH /songs/{id}` | 修改 info（歌名、演唱者、語言、備註、連結、翻譯、targets） |
 | `PUT /songs/{id}/approval` | 已確認 / 取消確認 |
 | `GET /songs/{id}/lyrics?view=doc\|file\|annotated\|plain` · `PUT /songs/{id}/lyrics` | 歌詞的四種檢視；需要自動讀音的句子還沒算好時，回應標示 `pending_readings` |
@@ -134,6 +136,7 @@ kara-nas restore [--overwrite] [--replace 歌曲id=網址]   # 從資料備份�
 | `GET /fonts` · `GET /fonts/{sha256}` | 字型清單、字型檔（前端預覽用 `@font-face`） |
 | `GET /system` | 版本（NAS、versions.json）、磁碟用量、yt-dlp 版本、資料備份狀態 |
 | `POST /export` | 匯出：把「已確認」的伴唱帶同步到匯出資料夾（只在使用者按的時候） |
+| `GET /backup`、`POST /backup/sync` | 資料備份的同步狀態（見 data.md「資料備份」）；馬上同步。狀態改變時送 `backup` 事件 |
 | `GET /events` | Server-Sent Events，見下 |
 
 「檔案位置」在畫面上顯示 NAS 上的路徑（可以複製），例如 SMB 分享路徑。

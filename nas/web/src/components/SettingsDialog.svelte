@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { api, type Font, type System } from '../lib/api'
   import { saveSettings, settingDraft } from '../lib/prefs.svelte'
+  import { importSongs } from '../lib/songfile'
   import BrowserPrefs from './BrowserPrefs.svelte'
   import { store } from '../lib/state.svelte'
   import { ui } from '../lib/ui.svelte'
@@ -118,6 +119,22 @@
       {#if exportOriginal !== (store.settings.export_original ?? false)}
         <p class="hint">下次匯出時{exportOriginal ? '加上' : '移除'}。</p>
       {/if}
+
+      <h3 class="field">匯入歌曲</h3>
+      <label class="btn small file-pick" title="選擇從別台匯出的歌曲檔（.kara.json）；也可以直接拖進曲庫"
+        ><Icon name="plus" />選擇檔案…<input
+          type="file"
+          accept=".json,application/json"
+          multiple
+          hidden
+          onchange={async (e) => {
+            const input = e.currentTarget as HTMLInputElement
+            const files = [...(input.files ?? [])]
+            input.value = ''
+            if (files.length) await importSongs(files)
+          }}
+        /></label
+      >
 
       {#if system}
         <h3 class="field">系統</h3>

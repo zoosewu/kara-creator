@@ -4,6 +4,7 @@
   import { ui } from './lib/ui.svelte'
   import { unsetSettings } from './lib/prefs.svelte'
   import Onboarding from './components/Onboarding.svelte'
+  import BackupStatus from './components/BackupStatus.svelte'
   import Icon from './components/Icon.svelte'
   import Toast from './components/Toast.svelte'
   import Menu from './components/Menu.svelte'
@@ -42,6 +43,7 @@
 <header class="topbar">
   <div class="brand">kara</div>
   <span class="grow"></span>
+  <BackupStatus />
   <button type="button" class="view-link" title="設定" onclick={() => (ui.settings = true)}><Icon name="gear" />設定</button>
   <button class="icon-btn" title="切換亮色 / 暗色" aria-label="切換亮色 / 暗色" onclick={toggleTheme}>
     <svg class="i-sun" width="18" height="18"><use href="#i-sun" /></svg>

@@ -112,6 +112,7 @@ class DragState {
   }
 
   async drop(e: DragEvent, node: HTMLElement, info: DropInfo) {
+    if (!this.drag) return // 不是曲庫裡的拖曳（例如從電腦拖進來的檔案）：交給曲庫處理匯入
     e.preventDefault()
     e.stopPropagation()
     const z = this.zone(e, node, info)

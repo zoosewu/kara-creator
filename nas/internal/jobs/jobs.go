@@ -68,6 +68,7 @@ type Options struct {
 	Folder   string   `json:"folder,omitempty"`   // download：新歌放進哪個資料夾
 	Lyrics   string   `json:"lyrics,omitempty"`   // download：一起送來的歌詞
 	Prebuilt bool     `json:"prebuilt,omitempty"` // download：本來就是卡拉 OK 版
+	Import   string   `json:"import,omitempty"`   // download：下載完要套用的匯入檔（cache/imports/ 裡的路徑）
 }
 
 // Job 是一件工作。

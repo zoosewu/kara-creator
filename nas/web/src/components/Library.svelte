@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { draggingFiles, importSongs } from '../lib/songfile'
   import { api, enc } from '../lib/api'
   import { dnd, moveSongs } from '../lib/drag.svelte'
   import { menu, type MenuEntry } from '../lib/menu.svelte'
@@ -108,6 +109,9 @@
     const waiting = res.waiting?.length ? `；${res.waiting.length} 首正在燒錄，燒好後再匯出一次` : ''
     store.notify(`匯出完成：${parts.join('、') || '沒有新的檔案'}${waiting}` + (problems.length ? `；${problems.join('；')}` : ''), problems.length > 0)
   }
+  // 從電腦把匯出的歌曲檔（.kara.json）拖進曲庫：匯入
+  let section = $state<HTMLElement>()
+  let fileOver = $state(false)
 </script>
 
 {#snippet level(parent: string, depth: number)}
@@ -120,7 +124,20 @@
   {/each}
 {/snippet}
 
-<section class="panel library">
+<section
+  class="panel library"
+  aria-label="曲庫"
+  class:file-over={fileOver}
+  bind:this={section}
+  ondragover={(e) => draggingFiles(e) && (e.preventDefault(), (fileOver = true))}
+  ondragleave={(e) => !section?.contains(e.relatedTarget as Node) && (fileOver = false)}
+  ondrop={(e) => {
+    if (!draggingFiles(e)) return
+    e.preventDefault()
+    fileOver = false
+    importSongs([...e.dataTransfer!.files])
+  }}
+>
   <div class="lib-head">
     <input
       type="checkbox"

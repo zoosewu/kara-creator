@@ -13,7 +13,7 @@ import (
 	"github.com/zoosewu/kara-creator/nas/internal/app"
 )
 
-// events 是 GET /api/v1/events（Server-Sent Events）：song、library、job、job.log、worker、readings、settings。
+// events 是 GET /api/v1/events（Server-Sent Events）：song、library、job、job.log、worker、readings、settings、backup。
 // 連線時先送 hello；每 25 秒送一行註解保持連線。斷線重連後前端重抓 /library。
 func events(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

@@ -17,6 +17,11 @@ func (r *runner) Download(ctx context.Context, job jobs.Job, env jobs.Env) (stri
 	if err != nil {
 		return "", "", err
 	}
+	if job.Options.Import != "" {
+		if err := r.a.finishImport(res.ID, job.Options.Import, env.Log); err != nil {
+			return "", "", err
+		}
+	}
 	r.a.invalidate(res.ID)
 	return res.ID, res.Title, nil
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { exportSong } from '../lib/songfile'
   import type { SongView } from '../lib/api'
   import { api, enc } from '../lib/api'
   import { dnd } from '../lib/drag.svelte'
@@ -184,6 +185,7 @@
     const hasTiming = ['done', 'needs_render', 'needs_align'].includes(karaoke)
     menu.show(anchor, busy ? '處理中，請等目前的工作結束' : '', [
       { label: '複製檔案位置', desc: song.path, icon: 'folder', action: reveal },
+      { label: '匯出這首歌', desc: '下載歌曲資訊、網址、歌詞與時間（.kara.json），可以拖進別台的曲庫匯入', icon: 'export', action: () => exportSong(song) },
       { label: '重新去人聲', desc: '之後需重新對時', disabled: busy, action: () => run(['separate'], { force: true }) },
       { label: '重新對時', desc: '重新抓每個字的時間；已確認會失效', disabled: busy || !hasLyrics || prebuilt, action: () => run(['karaoke'], { realign: true }) },
       { label: '檢查對時', desc: '標出可能不準的句子', disabled: busy || !hasTiming || prebuilt, action: () => run(['check'], { force: true }) },

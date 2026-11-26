@@ -165,6 +165,27 @@ func register(api huma.API, a *app.App) {
 		return &accepted[jobs.Summary]{Location: Prefix + "/jobs/" + s.ID, Body: s}, nil
 	})
 
+	huma.Register(api, op("export-song", http.MethodGet, "/songs/{id}/song-file", "匯出一首歌",
+		"單首歌的匯出檔（.kara.json）：歌曲資訊、網址、歌詞、時間軸；不含影片與「已確認」。", tSongs),
+		func(ctx context.Context, in *songID) (*body[json.RawMessage], error) {
+			f, err := a.ExportSong(in.ID)
+			if err != nil {
+				return nil, fail(err)
+			}
+			return &body[json.RawMessage]{f}, nil
+		})
+
+	huma.Register(api, op("import-song", http.MethodPost, "/songs/import", "匯入一首歌",
+		"曲庫裡已經有同一支影片：套用歌詞與時間（已經有歌詞或時間、沒給 overwrite 時回 409）。"+
+			"還沒有：排下載工作，下載、去人聲後套用。時間軸的歌詞、語言、對時方法都相同就直接沿用，不必重新對時。", tSongs),
+		func(ctx context.Context, in *body[app.ImportRequest]) (*body[app.ImportResult], error) {
+			r, err := a.ImportSong(in.Body)
+			if err != nil {
+				return nil, fail(err)
+			}
+			return &body[app.ImportResult]{r}, nil
+		})
+
 	huma.Register(api, op("update-song", http.MethodPatch, "/songs/{id}", "修改歌曲資訊",
 		"只改有給的欄位。歌名、演唱者給空字串 = 回到自動辨識；語言給空字串 = 依歌詞判斷。", tSongs),
 		func(ctx context.Context, in *struct {
@@ -415,6 +436,17 @@ func register(api huma.API, a *app.App) {
 	huma.Register(api, op("list-fonts", http.MethodGet, "/fonts", "字型", "fonts/ 裡的字型（含 .ttc 裡的每一個）。字型檔本身在 GET /fonts/{sha256}。", tSystem),
 		func(ctx context.Context, _ *struct{}) (*body[[]fonts.Font], error) {
 			return &body[[]fonts.Font]{a.Fonts.List()}, nil
+		})
+
+	huma.Register(api, op("get-backup", http.MethodGet, "/backup", "資料備份的同步狀態",
+		"最後一次寫出、commit、push 的時間與錯誤；有變動還沒同步、正在同步。狀態改變時送 backup 事件。", tSystem),
+		func(ctx context.Context, _ *struct{}) (*body[app.BackupView], error) {
+			return &body[app.BackupView]{a.BackupStatus()}, nil
+		})
+
+	huma.Register(api, op("sync-backup", http.MethodPost, "/backup/sync", "馬上同步資料備份", "不等安靜一段時間，馬上寫出、commit、push。", tSystem),
+		func(ctx context.Context, _ *struct{}) (*body[app.BackupView], error) {
+			return &body[app.BackupView]{a.SyncBackup()}, nil
 		})
 
 	huma.Register(api, op("get-system", http.MethodGet, "/system", "系統資訊", "版本、yt-dlp、磁碟用量。", tSystem),

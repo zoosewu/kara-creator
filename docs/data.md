@@ -283,7 +283,12 @@ container 裡要讓 export 和曲庫在同一個掛載點（`/library`），clon
 ## 資料備份（data/ git repo）
 
 能重做一次的資料（歌單、影片連結、歌詞、對時）寫到 `data/`（預設 `<library>/data`，`--data` 可以改）。
-它本身是另一個**私人** git repo：是 git repo 時自動 commit，有 remote 就 push（push 失敗只記錄，下次再試）。
+它本身是另一個**私人** git repo：是 git repo 時自動 commit，有 remote 就 push（push 失敗只記錄，下次再試；
+上次沒 push 上去的 commit，下次就算沒有新變動也會再 push）。曲庫有變動、安靜一段時間後（或佇列清空後）同步一次。
+
+同步狀態（`GET /api/v1/backup`，標題列的雲朵圖示）存在 `cache/backup-status.json`，NAS 重開後也看得到：
+`mode`（`local` = data/ 不是 git repo、`git` = 沒有遠端只 commit、`remote` = commit 並 push）、
+`last_run`、`last_commit`、`last_push`、`unpushed`（有 commit 還沒 push 上去）、`error`（最後一次失敗；成功後清掉）。
 
 - `songs.json`（`version` 2）每首歌的欄位：`id`、`folder`、`order`、`info`（同 song.json 的 info，`approved` 只記指紋）、
   `display`（實際使用的歌名與演唱者）、`source`（同 song.json 的 source，去掉 `file`、`sha256` 以外的本機資訊；
@@ -293,3 +298,26 @@ container 裡要讓 export 和曲庫在同一個掛載點（`/library`），clon
 - 還原（`kara-nas restore [--overwrite] [--replace 歌曲id=網址]`，伺服器要先關閉：曲庫有檔案鎖）：
   重新下載有連結的歌（手動放入的列出原始檔名與大小，放回 inbox 後再執行一次）→ 歌詞、語言、方法都和對時當下相同就沿用對時
   （寫 `restored`），不必重新對時；去人聲和成品照常重做
+
+### 單首歌的匯出檔（.kara.json）
+
+把一首歌帶到另一台 NAS：歌曲的「⋯」→「匯出這首歌」下載「演唱者 - 歌名.kara.json」；匯入時把檔案拖進曲庫，或在設定裡選檔案。
+
+```jsonc
+{
+  "format": "kara-song", "version": 1,
+  "id": "dQw4w9WgXcQ",                 // 歌曲 id（同一支影片在哪裡都一樣）
+  "info": { … },                       // 同 song.json 的 info，不含 approved、approval_history（到新的地方看過再確認）
+  "display": { "title": "…", "artist": "…" },
+  "source": { … },                     // 同 songs.json 的 source（含 url）
+  "lyrics": "…",                       // 歌詞（存檔格式）；沒有時為 null
+  "timing": { … }                      // 同 timing/<id>.json；還沒對時為 null
+}
+```
+
+匯入（`POST /api/v1/songs/import`）：
+- 曲庫裡已經有同一首（id 相同）：套用資訊、歌詞與時間；已經有歌詞或時間時先確認（沒給 `overwrite` 回 409）。這首歌原本的確認紀錄與資料夾不動
+- 還沒有：從 `source.url`（或 `info.link`）排下載工作（下載 → 去人聲 → 對時），放進新歌預設資料夾；檔案先存在 `cache/imports/`，
+  下載完套用後刪掉。下載到的影片 id 不同（換了影片）時歌詞照套、時間不沿用
+- 手動放入、沒有網址的歌：要先把同一個影片檔放進 inbox
+- 時間軸和資料備份還原同一套規則（`restore.ApplyContent`）：歌詞、語言、對時方法都相同就直接沿用，不必重新對時

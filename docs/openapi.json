@@ -182,6 +182,63 @@
         ],
         "type": "object"
       },
+      "BackupView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/BackupView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "error": {
+            "description": "最後一次失敗的原因（commit 或 push）；成功後清掉",
+            "type": "string"
+          },
+          "last_commit": {
+            "description": "最後一次 commit 的時間",
+            "type": "string"
+          },
+          "last_push": {
+            "description": "最後一次成功 push 的時間",
+            "type": "string"
+          },
+          "last_run": {
+            "description": "最後一次寫出備份的時間",
+            "type": "string"
+          },
+          "mode": {
+            "description": "local = data/ 不是 git repo；git = 沒有遠端，只 commit；remote = commit 並 push",
+            "enum": [
+              "local",
+              "git",
+              "remote"
+            ],
+            "type": "string"
+          },
+          "pending": {
+            "description": "有變動還沒同步（安靜一段時間、或佇列清空後同步）",
+            "type": "boolean"
+          },
+          "running": {
+            "description": "正在同步",
+            "type": "boolean"
+          },
+          "unpushed": {
+            "description": "有 commit 還沒 push 上去（上次 push 失敗）",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pending",
+          "running",
+          "mode"
+        ],
+        "type": "object"
+      },
       "ConvertRequest": {
         "additionalProperties": false,
         "properties": {
@@ -617,6 +674,64 @@
         },
         "required": [
           "nvenc"
+        ],
+        "type": "object"
+      },
+      "ImportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ImportRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "file": {
+            "description": "匯出檔（.kara.json）的內容（格式見 docs/data.md「單首歌的匯出檔」）"
+          },
+          "folder": {
+            "description": "曲庫裡還沒有這首歌時，放進哪個資料夾（空字串 = 最上層）",
+            "type": "string"
+          },
+          "overwrite": {
+            "description": "曲庫裡已經有這首歌、而且有歌詞或時間時，用檔案的覆蓋（沒給時回 409）",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
+      "ImportResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ImportResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Summary",
+            "description": "要先下載時的下載工作；下載完自動去人聲並套用"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
         ],
         "type": "object"
       },
@@ -2311,6 +2426,70 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/backup": {
+      "get": {
+        "description": "最後一次寫出、commit、push 的時間與錯誤；有變動還沒同步、正在同步。狀態改變時送 backup 事件。",
+        "operationId": "get-backup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "資料備份的同步狀態",
+        "tags": [
+          "系統"
+        ]
+      }
+    },
+    "/api/v1/backup/sync": {
+      "post": {
+        "description": "不等安靜一段時間，馬上寫出、commit、push。",
+        "operationId": "sync-backup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "馬上同步資料備份",
+        "tags": [
+          "系統"
+        ]
+      }
+    },
     "/api/v1/export": {
       "post": {
         "description": "把「已確認」的伴唱帶依曲庫結構同步到匯出資料夾（檔名「歌手 - 歌名.mp4」；設定打開時加上原曲音訊「歌手 - 歌名_original.m4a」）。只在呼叫時執行，不會自動匯出；取消確認、改名或換資料夾的歌，舊的匯出檔會在這時移除。",
@@ -3105,6 +3284,48 @@
         ]
       }
     },
+    "/api/v1/songs/import": {
+      "post": {
+        "description": "曲庫裡已經有同一支影片：套用歌詞與時間（已經有歌詞或時間、沒給 overwrite 時回 409）。還沒有：排下載工作，下載、去人聲後套用。時間軸的歌詞、語言、對時方法都相同就直接沿用，不必重新對時。",
+        "operationId": "import-song",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "匯入一首歌",
+        "tags": [
+          "歌曲"
+        ]
+      }
+    },
     "/api/v1/songs/{id}": {
       "get": {
         "operationId": "get-song",
@@ -3457,6 +3678,48 @@
         "summary": "對時檢查結果",
         "tags": [
           "歌詞與時間"
+        ]
+      }
+    },
+    "/api/v1/songs/{id}/song-file": {
+      "get": {
+        "description": "單首歌的匯出檔（.kara.json）：歌曲資訊、網址、歌詞、時間軸；不含影片與「已確認」。",
+        "operationId": "export-song",
+        "parameters": [
+          {
+            "description": "歌曲 id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "歌曲 id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "匯出一首歌",
+        "tags": [
+          "歌曲"
         ]
       }
     },

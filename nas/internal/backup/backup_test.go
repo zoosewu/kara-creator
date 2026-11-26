@@ -98,3 +98,85 @@ func TestSnapshotAndPublish(t *testing.T) {
 		t.Fatal("備份裡的歌詞也要刪掉")
 	}
 }
+
+func TestStatusAndPushRetry(t *testing.T) {
+	// 有遠端：commit 後 push；push 失敗記下錯誤與還沒 push 的 commit，下次沒有新變動也會再 push；狀態存檔，重開後還在
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("沒有 git")
+	}
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "library"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.AddSong(song.New("abc", song.Source{Kind: song.KindURL, URL: "https://youtu.be/abc", Title: "虛構歌手 - 自己編的歌"}), library.Root)
+	run := func(d string, args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = d
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	remote := filepath.Join(dir, "remote.git")
+	data := filepath.Join(dir, "data")
+	_ = os.MkdirAll(data, 0o755)
+	run(dir, "init", "-q", "--bare", remote)
+	for _, args := range [][]string{{"init", "-q"}, {"config", "user.email", "test@example.com"}, {"config", "user.name", "test"},
+		{"remote", "add", "origin", filepath.Join(dir, "missing.git")}} {
+		run(data, args...)
+	}
+	statusPath := filepath.Join(dir, "status.json")
+	b := &Backup{Store: st, Dir: data, StatusPath: statusPath}
+	if s := b.Status(); s.Mode != ModeRemote || s.LastRun != "" {
+		t.Fatalf("%+v", s)
+	}
+	logf := func(string) {}
+	if err := b.Run(context.Background(), logf); err != nil {
+		t.Fatal(err)
+	}
+	if s := b.Status(); s.LastRun == "" || s.LastCommit == "" || s.LastPush != "" || !s.Unpushed || !strings.HasPrefix(s.Error, "push 失敗") {
+		t.Fatalf("push 失敗：%+v", s)
+	}
+	run(data, "remote", "set-url", "origin", remote)
+	if ok, _ := b.Publish(context.Background(), "沒有變動", logf); ok {
+		t.Fatal("沒有變動不該 commit")
+	}
+	s := b.Status()
+	if s.LastPush == "" || s.Unpushed || s.Error != "" {
+		t.Fatalf("上次沒 push 上去的要再 push：%+v", s)
+	}
+	reopened := &Backup{Store: st, Dir: data, StatusPath: statusPath}
+	if r := reopened.Status(); r.LastPush != s.LastPush || r.LastCommit != s.LastCommit {
+		t.Fatalf("重開後要讀回上次的狀態：%+v", r)
+	}
+	if s := (&Backup{Store: st, Dir: filepath.Join(dir, "plain")}).Status(); s.Mode != ModeLocal {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestExportSong(t *testing.T) {
+	// 單首歌匯出：資訊、來源、歌詞、時間軸；不含「已確認」
+	st, err := store.Open(filepath.Join(t.TempDir(), "library"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sg := song.New("abc", song.Source{Kind: song.KindURL, URL: "https://youtu.be/abc", Title: "虛構歌手 - 自己編的歌"})
+	sg.Info.Note = "備註"
+	sg.Info.Approved = &song.Approval{Fingerprint: "fp", At: "2026-01-01T00:00:00Z"}
+	sg.Info.History = []song.Approval{*sg.Info.Approved}
+	_ = st.AddSong(sg, library.Root)
+	if f, err := ExportSong(st, "abc"); err != nil || f.Lyrics != nil || f.Timing != nil || f.Info.Note != "備註" ||
+		f.Info.Approved != nil || f.Info.History != nil || f.Source.URL != "https://youtu.be/abc" || f.Format != SongFormat {
+		t.Fatalf("%+v %v", f, err)
+	}
+	_ = os.WriteFile(st.SongPath("abc", song.FileLyrics), []byte("\xef\xbb\xbf第一句\n"), 0o644)
+	data, _ := json.Marshal(timing.Alignment{Lyrics: "lfp", Method: 7, Lines: []wp.Line{{Text: "第一句", Start: 1, End: 2}}})
+	_ = os.WriteFile(st.SongPath("abc", song.FileAlignment), data, 0o644)
+	f, err := ExportSong(st, "abc")
+	if err != nil || *f.Lyrics != "第一句\n" || f.Timing == nil || f.Timing.LyricsFingerprint != "lfp" || len(f.Timing.Lines) != 1 {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if _, err := ExportSong(st, "none"); err == nil {
+		t.Fatal("沒有這首歌要報錯")
+	}
+}

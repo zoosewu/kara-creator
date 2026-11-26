@@ -195,6 +195,31 @@ details textarea { width: 100%; margin-top: 8px; resize: vertical; font-family: 
 .crumbs .count { margin-left: 6px; color: var(--muted); font-size: 12px; }
 .lib-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .fold-all svg { transition: transform .15s; }
+.file-pick { align-self: flex-start; cursor: pointer; }
+/* 標題列的資料備份同步狀態 */
+.backup-status { position: relative; }
+.backup-status .failed { color: var(--warn); }
+.backup-status .running svg { animation: backup-pulse 1.2s ease-in-out infinite; }
+@keyframes backup-pulse { 50% { opacity: .35; } }
+.backup-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 260px; padding: 12px;
+  display: grid; gap: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .14); font-size: 13px;
+}
+.backup-head { font-weight: 600; }
+.backup-error {
+  margin: 0; color: var(--warn); font-size: 12px; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;   /* git 的訊息很長：完整內容在 title */
+}
+.backup-pop .btn { justify-self: start; }
+/* 從電腦拖進歌曲檔時：整個曲庫是放的位置 */
+.library { position: relative; }
+.library.file-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.library.file-over::after {
+  content: '放開以匯入歌曲'; position: absolute; inset: 0; z-index: 5; display: grid; place-items: center;
+  border-radius: inherit; background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--accent); font-weight: 600; pointer-events: none;
+}
 .fold-all:not(.folded) svg { transform: rotate(90deg); }   /* 和資料夾列一樣：展開朝下、收合朝右 */
 
 /* ---- 樹狀曲庫 ---- */

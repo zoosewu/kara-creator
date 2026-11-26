@@ -549,6 +549,58 @@ func TestEndToEnd(t *testing.T) {
 		return err == nil
 	})
 
+	// 6a. 同步狀態：data/ 不是 git repo 時只寫在 NAS 上；馬上同步
+	var bk app.BackupView
+	if code := c.do("GET", "/api/v1/backup", nil, &bk); code != 200 || bk.Mode != "local" || bk.LastRun == "" {
+		t.Fatalf("%d %+v", code, bk)
+	}
+	if code := c.do("POST", "/api/v1/backup/sync", nil, &bk); code != 200 {
+		t.Fatal(code)
+	}
+	waitFor(t, "馬上同步", func() bool {
+		var list []struct{ Title, Status string }
+		c.do("GET", "/api/v1/jobs", nil, &list)
+		c.do("GET", "/api/v1/backup", nil, &bk)
+		return len(list) > 0 && list[0].Title == "資料備份（手動）" && list[0].Status == "done" && !bk.Running
+	})
+
+	// 6a-2. 單首歌匯出 / 匯入：已經在曲庫裡的、有歌詞時要 overwrite；檔案裡的歌詞與時間套上去（時間直接沿用）
+	var file map[string]any
+	if code := c.do("GET", "/api/v1/songs/dQw4w9WgXcQ/song-file", nil, &file); code != 200 || file["format"] != "kara-song" ||
+		file["lyrics"] == nil || file["timing"] == nil || file["info"].(map[string]any)["approved"] != nil {
+		t.Fatalf("%d %v", code, file)
+	}
+	file["lyrics"] = "[男] 匯入的第一句\n[女] 匯入的第二句\n"
+	var imp app.ImportResult
+	if code := c.do("POST", "/api/v1/songs/import", map[string]any{"file": file}, &imp); code != 409 {
+		t.Fatalf("已經有歌詞要先確認：%d", code)
+	}
+	if code := c.do("POST", "/api/v1/songs/import", map[string]any{"file": file, "overwrite": true}, &imp); code != 200 || imp.ID != "dQw4w9WgXcQ" || imp.Job != nil {
+		t.Fatalf("%d %+v", code, imp)
+	}
+	if data, _ := os.ReadFile(filepath.Join(lib, "songs", "dQw4w9WgXcQ", "lyrics.txt")); !strings.Contains(string(data), "匯入的第一句") {
+		t.Fatalf("%q", data)
+	}
+	if code := c.do("POST", "/api/v1/songs/import", map[string]any{"file": map[string]any{"format": "other"}}, nil); code != 400 {
+		t.Fatalf("不是歌曲檔：%d", code)
+	}
+	// 曲庫裡沒有的：排下載，下載完套用（這裡假的 yt-dlp 下載到的是別支影片：換了影片，歌詞照套、時間不沿用）
+	file["id"], file["lyrics"] = "anotherSong", "[男] 換了影片的歌詞\n"
+	if code := c.do("POST", "/api/v1/songs/import", map[string]any{"file": file}, &imp); code != 200 || imp.Job == nil {
+		t.Fatalf("%d %+v", code, imp)
+	}
+	waitFor(t, "匯入的下載", func() bool {
+		data, _ := os.ReadFile(filepath.Join(lib, "songs", "dQw4w9WgXcQ", "lyrics.txt"))
+		return strings.Contains(string(data), "換了影片的歌詞")
+	})
+	if left, _ := filepath.Glob(filepath.Join(lib, "cache", "imports", "*")); len(left) != 0 {
+		t.Fatalf("套用完要刪掉暫存的匯入檔：%v", left)
+	}
+	waitFor(t, "匯入後的工作結束", func() bool {
+		c.do("GET", "/api/v1/songs/dQw4w9WgXcQ", nil, &song)
+		return song.Job == nil
+	})
+
 	// 6b. 本來就是卡拉 OK 版：不對時、不燒字幕，伴唱帶 = 原影片畫面 + 伴奏（燒錄時剪頭尾、補 16:9、統一音量），可以確認、匯出
 	if code := c.do("PATCH", "/api/v1/songs/dQw4w9WgXcQ", map[string]any{"prebuilt": true}, &song); code != 200 {
 		t.Fatal(code)
