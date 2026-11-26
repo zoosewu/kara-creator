@@ -142,6 +142,8 @@ func inputOf(path string) (scheduler.Input, error) {
 }
 
 // place 把暫存檔搬到 songs/<id>/<name>（同一顆硬碟上改名；跨檔案系統時複製）。
+// place 把做好的檔案放進歌曲資料夾。權限一律 0644：成品會硬連結到匯出資料夾，要讓 SMB 的其他使用者讀得到
+// （NAS 自己用 ffmpeg 做的檔案權限跟著 umask，umask 077 時會變成只有自己讀得到）。
 func (p *Pipeline) place(id, src, name string) (song.FileRef, error) {
 	dst := p.d.Store.SongPath(id, name)
 	if err := os.Rename(src, dst); err != nil {
@@ -149,6 +151,9 @@ func (p *Pipeline) place(id, src, name string) (song.FileRef, error) {
 			return song.FileRef{}, err
 		}
 		_ = os.Remove(src)
+	}
+	if err := os.Chmod(dst, 0o644); err != nil {
+		return song.FileRef{}, err
 	}
 	return store.Refresh(dst, song.FileRef{})
 }

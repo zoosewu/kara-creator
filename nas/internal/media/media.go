@@ -188,6 +188,9 @@ func (t Tools) writeAudio(ctx context.Context, src, dst string, e AudioEdit, bit
 		_ = os.Remove(tmp)
 		return err
 	}
+	if err := os.Chmod(tmp, 0o644); err != nil { // 原曲音訊會連結到匯出資料夾：不受 umask 影響，其他使用者也讀得到
+		return err
+	}
 	return os.Rename(tmp, dst)
 }
 

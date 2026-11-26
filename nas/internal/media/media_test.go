@@ -122,5 +122,8 @@ func TestExportAudioEdit(t *testing.T) {
 		if err != nil || info.Audio != "aac" || info.HasVideo || math.Abs(info.Duration-want) > 0.1 {
 			t.Fatalf("%s：%+v %v（要 %g 秒）", name, info, err, want)
 		}
+		if st, _ := os.Stat(dst); st.Mode().Perm() != 0o644 {
+			t.Fatalf("%s 要讓其他使用者讀得到：%v", name, st.Mode())
+		}
 	}
 }
