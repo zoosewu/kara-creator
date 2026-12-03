@@ -46,7 +46,7 @@ func init() {
 }
 
 func apiConfig() huma.Config {
-	cfg := huma.DefaultConfig("伴唱帶工作室 API", "2")
+	cfg := huma.DefaultConfig("Kara Creator API", "2")
 	cfg.Info.Description = "NAS 伺服器的 REST API。網頁前端和外部服務共用。一首歌一個 id；GET 讀、POST 建立、PATCH 部分更新、" +
 		"PUT 取代、DELETE 刪除或取消；花時間的處理都是工作（回 202，Location 指向工作）。即時更新用 GET /api/v1/events（SSE）。"
 	cfg.OpenAPIPath = Prefix + "/openapi"

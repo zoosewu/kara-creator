@@ -41,7 +41,7 @@
 </script>
 
 <header class="topbar">
-  <div class="brand">kara</div>
+  <div class="brand">Kara Creator</div>
   <span class="grow"></span>
   <BackupStatus />
   <button type="button" class="view-link" title="設定" onclick={() => (ui.settings = true)}><Icon name="gear" />設定</button>

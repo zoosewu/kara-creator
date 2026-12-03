@@ -53,7 +53,7 @@ func (a *App) ImportSong(req ImportRequest) (ImportResult, error) {
 		return ImportResult{}, invalid("歌曲檔讀不懂：%s", err.Error())
 	}
 	if f.Format != backup.SongFormat || f.Version != backup.SongVersion || f.ID == "" {
-		return ImportResult{}, invalid("不是伴唱帶工作室的歌曲檔（.kara.json），或是較新版本匯出的")
+		return ImportResult{}, invalid("不是 Kara Creator 的歌曲檔（.kara.json），或是較新版本匯出的")
 	}
 	title := f.Display.Title
 	if _, ok := a.Store.Song(f.ID); ok {

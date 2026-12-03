@@ -2421,7 +2421,7 @@
   },
   "info": {
     "description": "NAS 伺服器的 REST API。網頁前端和外部服務共用。一首歌一個 id；GET 讀、POST 建立、PATCH 部分更新、PUT 取代、DELETE 刪除或取消；花時間的處理都是工作（回 202，Location 指向工作）。即時更新用 GET /api/v1/events（SSE）。",
-    "title": "伴唱帶工作室 API",
+    "title": "Kara Creator API",
     "version": "2"
   },
   "openapi": "3.1.0",
