@@ -40,7 +40,7 @@ fetch  debian:trixie-slim          → yt-dlp 單一執行檔（依目標架構�
 見根目錄 README「部署 NAS 伺服器」：下載 `compose.nas.yml`、在同一個資料夾寫 `.env`（`KARA_LIBRARY_DIR` 等）、
 第一次 `run --rm kara-nas --init`，之後 `up -d`；更新是 `pull` 再 `up -d`。不必 clone 程式碼。
 
-映像由 CI（`.github/workflows/images.yml`）在 main 有變動時建置並推到 ghcr.io：NAS 是 amd64 + arm64，
+映像由 CI 在發布（`.github/workflows/release.yml`，推 tag `vX.Y.Z`）與 main 有變動時（`images.yml`，搶先版）建置並推到 ghcr.io：NAS 是 amd64 + arm64，
 AI 是 amd64（PyTorch 那層用 registry 快取，只改程式碼時不必重新上傳）。自己建置：
 `docker buildx build --platform linux/arm64 -f deploy/nas.Dockerfile -t ghcr.io/zoosewu/kara-creator-nas --load .`
 
@@ -74,8 +74,11 @@ ubuntu:24.04 + tini + ffmpeg（BtbN 靜態版，含 NVENC）
 ## 映像與 CI
 
 - `.github/workflows/ci.yml`：Go（vet、race 測試、OpenAPI 是否過期）、前端（check、build）、worker（ruff、pytest，不裝 PyTorch）
-- `.github/workflows/images.yml`：main 有相關變動時建置並推到 ghcr.io（NAS 是 amd64 + arm64，AI 是 amd64；
-  PyTorch 那層用 registry 快取，只改程式碼時不必重新上傳）。標籤 `latest`、`sha-xxxxxxx`，推 `v*` tag 時另外推版本號
+- `.github/workflows/release.yml`：推 tag `vX.Y.Z` 發布（zoo-release 的流程）。NAS 映像用共用的 `docker-image.yml`
+  （建置時把版本寫進 kara-nas：`--build-arg VERSION`），AI 映像自己建（約 9 GB，共用 workflow 的 runner 放不下）；
+  標籤 `X.Y.Z`、`X.Y`、`latest`。最後由共用的 `release.yml` 產生 Release 說明與 `latest.json`（NAS 檢查新版本用）
+- `.github/workflows/images.yml`：main 有相關變動時推搶先版（NAS 是 amd64 + arm64，AI 是 amd64；
+  PyTorch 那層用 registry 快取，只改程式碼時不必重新上傳）。標籤 `main`、`sha-xxxxxxx`；版本顯示成 `main-xxxxxxx`，不提示新版本
 - 自己建置：`docker buildx build --platform linux/arm64 -f deploy/nas.Dockerfile -t ghcr.io/zoosewu/kara-creator-nas --load .`
 
 ## 開發環境（container 內）

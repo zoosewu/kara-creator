@@ -1,13 +1,12 @@
-# 建置 container 映像並推到 GitHub Container Registry（ghcr.io）。
+# main 分支的 container 映像（搶先版）：推到 ghcr.io 的 main 與 sha-xxxxxxx 標籤。
 #   - NAS（網頁 UI + 曲庫）：ghcr.io/zoosewu/kara-creator-nas（linux/amd64、linux/arm64）
 #   - AI 伺服器（CUDA）：  ghcr.io/zoosewu/kara-creator-ai（linux/amd64）
-# main 有相關變動時推 latest 與 sha-xxxxxxx；推 v* tag 時另外推版本號。PR 只建置 NAS 映像、不推送（AI 映像太大）。
+# latest 和版本號只在發布時推（release.yml，推 tag vX.Y.Z）。PR 只建置 NAS 映像、不推送（AI 映像太大）。
 name: images
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
     paths:
       - nas/**
       - worker/**
@@ -46,18 +45,20 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - id: ver
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/kara-creator-nas
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=main,enable={{is_default_branch}}
             type=sha,format=short
-            type=semver,pattern={{version}}
       - uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/nas.Dockerfile
+          build-args: VERSION=main-${{ steps.ver.outputs.short }}
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
@@ -87,9 +88,8 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/kara-creator-ai
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=main,enable={{is_default_branch}}
             type=sha,format=short
-            type=semver,pattern={{version}}
       - uses: docker/build-push-action@v7
         with:
           context: .

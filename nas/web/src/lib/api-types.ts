@@ -575,6 +575,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 新版本檢查
+         * @description 目前版本、上次看到的最新版本、要不要顯示橫幅。狀態改變時送 update 事件。
+         */
+        get: operations["get-update"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 修改新版本檢查的設定
+         * @description 自動檢查更新；略過的 主.次（橫幅的「略過此版本」）。
+         */
+        patch: operations["update-update-prefs"];
+        trace?: never;
+    };
+    "/api/v1/update/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 馬上檢查新版本
+         * @description 「關於」頁的「檢查更新」：不受 24 小時限制；失敗時 failed 為 true。
+         */
+        post: operations["check-update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workers": {
         parameters: {
             query?: never;
@@ -1488,6 +1532,47 @@ export interface components {
              * @description 從幾秒開始（0 = 不剪開頭）
              */
             start: number;
+        };
+        UpdatePrefs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/UpdatePrefs.json
+             */
+            readonly $schema?: string;
+            /** @description 自動檢查更新 */
+            auto_check?: boolean;
+            /** @description 略過的 主.次（橫幅的「略過此版本」）；空字串＝取消略過 */
+            skipped?: string;
+        };
+        UpdateStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/UpdateStatus.json
+             */
+            readonly $schema?: string;
+            /** @description 自動檢查更新（預設開） */
+            auto_check: boolean;
+            /** @description 有新版本（含只有修補版較新）：「關於」頁顯示 */
+            available: boolean;
+            /** @description 主版或次版較新、沒有略過：主畫面顯示橫幅 */
+            banner: boolean;
+            /** @description 正在檢查 */
+            checking: boolean;
+            /** @description 目前版本（不含 v）；不是 Release 建置的是 dev 或 main-xxxxxxx */
+            current: string;
+            /** @description 上次手動檢查失敗（自動檢查失敗不顯示） */
+            failed: boolean;
+            /**
+             * Format: date-time
+             * @description 上次成功檢查的時間
+             */
+            last_check?: string;
+            /** @description 上次看到的最新版本 */
+            latest?: string;
+            /** @description 略過的 主.次 */
+            skipped?: string;
         };
         Versions: {
             /** Format: int64 */
@@ -2707,6 +2792,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["System"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-update-prefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePrefs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatus"];
                 };
             };
             /** @description Error */

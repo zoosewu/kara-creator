@@ -17,6 +17,7 @@ import (
 	"github.com/zoosewu/kara-creator/nas/internal/scheduler"
 	"github.com/zoosewu/kara-creator/nas/internal/song"
 	"github.com/zoosewu/kara-creator/nas/internal/timing"
+	"github.com/zoosewu/kara-creator/nas/internal/update"
 )
 
 // ---- 輸入輸出 ------------------------------------------------------------------
@@ -447,6 +448,28 @@ func register(api huma.API, a *app.App) {
 	huma.Register(api, op("sync-backup", http.MethodPost, "/backup/sync", "馬上同步資料備份", "不等安靜一段時間，馬上寫出、commit、push。", tSystem),
 		func(ctx context.Context, _ *struct{}) (*body[app.BackupView], error) {
 			return &body[app.BackupView]{a.SyncBackup()}, nil
+		})
+
+	huma.Register(api, op("get-update", http.MethodGet, "/update", "新版本檢查",
+		"目前版本、上次看到的最新版本、要不要顯示橫幅。狀態改變時送 update 事件。", tSystem),
+		func(ctx context.Context, _ *struct{}) (*body[update.UpdateStatus], error) {
+			return &body[update.UpdateStatus]{a.Update.Status()}, nil
+		})
+
+	huma.Register(api, op("check-update", http.MethodPost, "/update/check", "馬上檢查新版本",
+		"「關於」頁的「檢查更新」：不受 24 小時限制；失敗時 failed 為 true。", tSystem),
+		func(ctx context.Context, _ *struct{}) (*body[update.UpdateStatus], error) {
+			return &body[update.UpdateStatus]{a.Update.Check(ctx)}, nil
+		})
+
+	huma.Register(api, op("update-update-prefs", http.MethodPatch, "/update", "修改新版本檢查的設定",
+		"自動檢查更新；略過的 主.次（橫幅的「略過此版本」）。", tSystem),
+		func(ctx context.Context, in *body[update.UpdatePrefs]) (*body[update.UpdateStatus], error) {
+			v, err := a.Update.SetPrefs(in.Body)
+			if err != nil {
+				return nil, fail(err)
+			}
+			return &body[update.UpdateStatus]{v}, nil
 		})
 
 	huma.Register(api, op("get-system", http.MethodGet, "/system", "系統資訊", "版本、yt-dlp、磁碟用量。", tSystem),

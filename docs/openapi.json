@@ -2204,6 +2204,89 @@
         ],
         "type": "object"
       },
+      "UpdatePrefs": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/UpdatePrefs.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "auto_check": {
+            "description": "自動檢查更新",
+            "type": "boolean"
+          },
+          "skipped": {
+            "description": "略過的 主.次（橫幅的「略過此版本」）；空字串＝取消略過",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/UpdateStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "auto_check": {
+            "description": "自動檢查更新（預設開）",
+            "type": "boolean"
+          },
+          "available": {
+            "description": "有新版本（含只有修補版較新）：「關於」頁顯示",
+            "type": "boolean"
+          },
+          "banner": {
+            "description": "主版或次版較新、沒有略過：主畫面顯示橫幅",
+            "type": "boolean"
+          },
+          "checking": {
+            "description": "正在檢查",
+            "type": "boolean"
+          },
+          "current": {
+            "description": "目前版本（不含 v）；不是 Release 建置的是 dev 或 main-xxxxxxx",
+            "type": "string"
+          },
+          "failed": {
+            "description": "上次手動檢查失敗（自動檢查失敗不顯示）",
+            "type": "boolean"
+          },
+          "last_check": {
+            "description": "上次成功檢查的時間",
+            "format": "date-time",
+            "type": "string"
+          },
+          "latest": {
+            "description": "上次看到的最新版本",
+            "type": "string"
+          },
+          "skipped": {
+            "description": "略過的 主.次",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current",
+          "auto_check",
+          "available",
+          "banner",
+          "checking",
+          "failed"
+        ],
+        "type": "object"
+      },
       "Versions": {
         "additionalProperties": false,
         "properties": {
@@ -3946,6 +4029,110 @@
           }
         },
         "summary": "yt-dlp 退回上一版",
+        "tags": [
+          "系統"
+        ]
+      }
+    },
+    "/api/v1/update": {
+      "get": {
+        "description": "目前版本、上次看到的最新版本、要不要顯示橫幅。狀態改變時送 update 事件。",
+        "operationId": "get-update",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "新版本檢查",
+        "tags": [
+          "系統"
+        ]
+      },
+      "patch": {
+        "description": "自動檢查更新；略過的 主.次（橫幅的「略過此版本」）。",
+        "operationId": "update-update-prefs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePrefs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "修改新版本檢查的設定",
+        "tags": [
+          "系統"
+        ]
+      }
+    },
+    "/api/v1/update/check": {
+      "post": {
+        "description": "「關於」頁的「檢查更新」：不受 24 小時限制；失敗時 failed 為 true。",
+        "operationId": "check-update",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "馬上檢查新版本",
         "tags": [
           "系統"
         ]

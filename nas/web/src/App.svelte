@@ -7,6 +7,7 @@
   import BackupStatus from './components/BackupStatus.svelte'
   import Icon from './components/Icon.svelte'
   import Toast from './components/Toast.svelte'
+  import UpdateBanner from './components/UpdateBanner.svelte'
   import Menu from './components/Menu.svelte'
   import NewSong from './components/NewSong.svelte'
   import Library from './components/Library.svelte'
@@ -68,4 +69,5 @@
 {#if ui.onboarding}<Onboarding fresh={ui.onboarding} />{/if}
 
 <Menu />
+<UpdateBanner />
 <Toast />

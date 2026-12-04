@@ -1,0 +1,61 @@
+# 發布（zoo-release docs/RELEASE.md）：推 tag vX.Y.Z →
+#   1. NAS 映像：共用的 docker-image.yml（版本號、主.次、latest；建置時把版本寫進 kara-nas）
+#   2. AI 映像：自己建（約 9 GB，要先騰出硬碟空間、用 registry 快取，共用 workflow 的 runner 放不下）
+#   3. 共用的 release.yml：Release 說明（git-cliff）與 latest.json（NAS 的「關於」頁用它檢查新版本）
+# 預先發行版（v0.2.0-rc.1）不會成為 latest，已安裝的不會收到。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  nas:
+    uses: zoosewu/zoo-release/.github/workflows/docker-image.yml@v1
+    with:
+      images: '[{"image": "kara-creator-nas", "file": "deploy/nas.Dockerfile"}]'
+
+  ai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: 騰出硬碟空間
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af
+          df -h /
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/kara-creator-ai
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/ai.Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/kara-creator-ai:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/kara-creator-ai:buildcache,mode=max
+
+  release:
+    needs: [nas, ai]
+    uses: zoosewu/zoo-release/.github/workflows/release.yml@v1
+    with:
+      name: Kara Creator
+    secrets: inherit

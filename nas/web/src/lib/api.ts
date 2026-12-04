@@ -18,6 +18,7 @@ export type Segment = S['Segment']
 export type Font = S['Font']
 export type System = S['System']
 export type BackupView = S['BackupView']
+export type UpdateStatus = S['UpdateStatus']
 export type ImportResult = S['ImportResult']
 
 export class ApiError extends Error {

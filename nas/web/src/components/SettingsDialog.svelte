@@ -3,6 +3,7 @@
   import { api, type Font, type System } from '../lib/api'
   import { saveSettings, settingDraft } from '../lib/prefs.svelte'
   import { importSongs } from '../lib/songfile'
+  import About from './About.svelte'
   import BrowserPrefs from './BrowserPrefs.svelte'
   import { store } from '../lib/state.svelte'
   import { ui } from '../lib/ui.svelte'
@@ -145,6 +146,9 @@
           <dt>版本</dt><dd class="mono">{Object.entries(system.versions).filter(([k]) => k !== '$schema').map(([k, v]) => `${k} ${v}`).join(' · ')}</dd>
         </dl>
       {/if}
+
+      <h3 class="field">關於</h3>
+      <About />
     </div>
     <footer class="dialog-foot">
       <button type="button" class="btn" onclick={() => ((scale = 100), (chosen = {}))}>恢復預設</button>

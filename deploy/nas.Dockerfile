@@ -17,13 +17,16 @@ RUN npm run build
 # ---- Go ----
 FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS go
 ARG TARGETOS TARGETARCH
+# 版本（不含 v）：推 tag 發布時由 CI 傳入（「關於」頁與新版本檢查用）；main 分支是 main-xxxxxxx，本機建置是 dev
+ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY versions.json versions.go ./
 COPY nas ./nas
 COPY --from=web /src/nas/internal/api/dist ./nas/internal/api/dist
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/kara-nas ./nas/cmd/kara-nas
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+    -ldflags "-s -w -X github.com/zoosewu/kara-creator/nas/internal/update.Version=$VERSION" -o /out/kara-nas ./nas/cmd/kara-nas
 
 # ---- yt-dlp（單一執行檔；伺服器每天自己更新）與預設字型 ----
 FROM debian:trixie-slim AS fetch

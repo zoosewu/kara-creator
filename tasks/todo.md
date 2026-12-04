@@ -8,6 +8,21 @@
 - [ ] Windows 直接執行 worker（`worker/setup.ps1`、`worker.ps1`）：保留但沒實測過；使用者部署遇到問題再討論（2026-10-04）
 - [ ] `nas-server.md`「資源檢查清單」：在 Mac 上量閒置記憶體、閒置時不碰硬碟（需要使用者的 Mac）
 
+## 「關於」頁與更新檢查（zoo-release v1，2026-12-04）
+
+規範：zoo-release docs/UI.md 第 1–4 節、UPDATE.md、RELEASE.md；其他專案依 apex-code docs/API.md。
+前提：目前沒有任何 Release、程式不知道自己的版本，`latest.json` 不存在 → 更新檢查要先有發布流程。
+
+- [x] A. 發布流程：`release.yml`（推 tag `vX.Y.Z` → 共用 `docker-image.yml@v1` 建兩個映像 → `release.yml@v1` 產生 `latest.json`）；建置時 `VERSION` 用 ldflags 寫進 kara-nas；之後 commit 用慣例式提交
+- [x] 映像標籤：`latest` 改成只跟著 Release（main 的 push 改推 `main` 標籤；使用者同意）
+- [x] NAS：`update` 模組照 UPDATE.md 第 1–3、5、6 節（啟動 1 分鐘後、每 24 小時；狀態存 cache/update.json；`auto_check`、`skipped` 存設定）；API `GET /update`、`POST /update/check`、`PATCH /update`；SSE `update`
+- [x] 網頁：設定最後一節「關於」（名稱＋版本＋檢查更新、tagline、狀態列、自動檢查、連結列、作者的其他專案卡片）；有新版時「更新」展開更新指令
+- [x] 網頁：右下角浮動橫幅（主／次版較新且沒略過）：版本說明・略過此版本・更新・✕
+- [x] 文件（frontend.md、nas-server.md、deploy.md）、AGENTS.md 加 zoo-release 段落、截圖重跑
+- [ ] 第一次發布 v0.1.0（先用 `publish: false` 測試 tag）：等使用者同意 push
+- 規範不適用：AI 映像（約 9 GB）不用共用的 docker-image.yml（runner 硬碟與 gha 快取放不下），自己建、標籤規則相同
+- 沒做：zoo-release 的 C（授權：CONTRIBUTING.md、PR 範本、contributor-license workflow）
+
 ## 本來就是卡拉 OK 版的歌（2026-10-27）
 
 使用者：找到的歌有些本來就是卡拉 OK 版，不提供歌詞也能確認、跑到 6/6；卡拉 OK 版常有一個聲道帶導唱，所以還是要去人聲。

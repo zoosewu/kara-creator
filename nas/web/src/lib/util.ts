@@ -33,6 +33,16 @@ export function fmtDateTime(iso?: string | null): string {
   return d.toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+/** 相對日期＋24 小時制：「今天 14:31」「昨天 09:05」「12/1 14:31」。 */
+export function fmtRelative(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((day(new Date()) - day(d)) / 86400000)
+  const label = diff === 0 ? '今天' : diff === 1 ? '昨天' : `${d.getMonth() + 1}/${d.getDate()}`
+  return `${label} ${fmtTime(iso)}`
+}
+
 /** 和後端 export.FileName 相同的規則，用來即時預覽輸出檔名。 */
 export function exportName(title: string, artist: string): string {
   const raw = artist?.trim() ? `${artist.trim()} - ${title.trim()}` : title.trim()

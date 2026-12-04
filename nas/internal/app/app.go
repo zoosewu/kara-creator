@@ -32,6 +32,7 @@ import (
 	"github.com/zoosewu/kara-creator/nas/internal/scheduler"
 	"github.com/zoosewu/kara-creator/nas/internal/song"
 	"github.com/zoosewu/kara-creator/nas/internal/store"
+	"github.com/zoosewu/kara-creator/nas/internal/update"
 	wp "github.com/zoosewu/kara-creator/nas/internal/workerproto"
 )
 
@@ -47,6 +48,7 @@ type App struct {
 	Inbox    *inbox.Inbox
 	Exporter *export.Exporter
 	Backup   *backup.Backup
+	Update   *update.Checker
 	Fonts    *fonts.Catalog
 	Readings *readings.Cache
 	Down     *download.Downloader
@@ -126,6 +128,11 @@ func New(cfg config.Config) (*App, error) {
 	a.Pipe = pipeline.New(pipeline.Deps{Store: st, Media: a.Media, AI: a.Sched, Fonts: a.fontFor, Versions: a.Versions})
 	a.Exporter = &export.Exporter{Root: cfg.Export}
 	a.Backup = &backup.Backup{Store: st, Dir: cfg.Data, StatusPath: st.Path(store.CacheDir, "backup-status.json")}
+	a.Update = update.New(st.Path(store.CacheDir, "update.json"))
+	if u := os.Getenv("KARA_UPDATE_URL"); u != "" { // 測試用：換成假的 latest.json
+		a.Update.URL = u
+	}
+	a.Update.OnChange = func(v update.UpdateStatus) { a.Events.Publish("update", v) }
 	a.Down = &download.Downloader{Store: st, Media: a.Media, YTDLP: tool(cfg.Tools, "yt-dlp", "yt-dlp_linux", "yt-dlp_macos"),
 		Deno: optionalTool(cfg.Tools, "deno"), Node: optionalTool(cfg.Tools, "node"), FFmpeg: filepath.Dir(a.Media.FFmpeg)}
 	a.Inbox = &inbox.Inbox{Store: st, Media: a.Media, Log: func(s string) { log.Print(s) }}
@@ -196,6 +203,7 @@ func (a *App) Run(ctx context.Context) {
 	}()
 	go a.watchSongs(ctx)
 	go a.updater(ctx)
+	go a.Update.Run(ctx)
 }
 
 // backfillLineLyrics 替還沒有逐句歌詞紀錄（line_lyrics）的對時補上：目前的歌詞和對時當下相同時，

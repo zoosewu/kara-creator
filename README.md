@@ -90,15 +90,16 @@ cd kara-creator\worker
 
 ## 映像
 
-CI 在 `main` 有變動時自動建置並推到 GitHub Container Registry：
+推 `vX.Y.Z` tag 發布時由 CI 建置並推到 GitHub Container Registry（`main` 有變動時另外推搶先版）：
 
 | 映像 | 架構 |
 | --- | --- |
 | `ghcr.io/zoosewu/kara-creator-nas` | linux/amd64、linux/arm64 |
 | `ghcr.io/zoosewu/kara-creator-ai` | linux/amd64（CUDA） |
 
-標籤：`latest`（main 最新）、`sha-xxxxxxx`（某一次 commit）、`1.2.3`（推 `v1.2.3` tag 時）。
-要固定版本就在 `.env` 加 `KARA_TAG=sha-xxxxxxx`。兩邊的版本要一致（演算法版本不同時 AI 伺服器會被拒絕）。
+標籤：`latest`（最新的 Release）、`0.1.0`、`0.1`（某個版本）、`main`（main 分支最新，搶先版）、`sha-xxxxxxx`（某一次 commit）。
+預設用 `latest`；要搶先用 main 的修正就在 `.env` 加 `KARA_TAG=main`（「關於」頁不會提示新版本）。兩邊的版本要一致（演算法版本不同時 AI 伺服器會被拒絕）。
+有新版本時網頁右下角會提示（設定最後的「關於」也看得到），照上面的指令 `pull` 再 `up -d` 更新。
 
 第一次發布後如果 `docker compose pull` 出現 `denied`：到 GitHub 的 Packages 把這兩個套件的 visibility 設成 Public。
 

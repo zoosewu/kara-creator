@@ -137,6 +137,7 @@ kara-nas restore [--overwrite] [--replace 歌曲id=網址]   # 從資料備份�
 | `GET /system` | 版本（NAS、versions.json）、磁碟用量、yt-dlp 版本、資料備份狀態 |
 | `POST /export` | 匯出：把「已確認」的伴唱帶同步到匯出資料夾（只在使用者按的時候） |
 | `GET /backup`、`POST /backup/sync` | 資料備份的同步狀態（見 data.md「資料備份」）；馬上同步。狀態改變時送 `backup` 事件 |
+| `GET /update`、`POST /update/check`、`PATCH /update` | 新版本檢查（`internal/update`，zoo-release docs/UPDATE.md）：讀 GitHub 最新 Release 的 `latest.json`，啟動 1 分鐘後、之後每 24 小時（距上次成功不到 24 小時就沿用；自動檢查失敗不顯示、一小時後再試）；手動檢查不受限制。版本在建置時寫進執行檔（`update.Version`），不是 主.次.修補（dev、main-xxxxxxx）的不自動檢查、不提示。狀態（上次檢查、最新版本、略過的 主.次、自動檢查）存在 `cache/update.json`；狀態改變時送 `update` 事件。`KARA_UPDATE_URL` 可以換成假的 latest.json 測試 |
 | `GET /events` | Server-Sent Events，見下 |
 
 「檔案位置」在畫面上顯示 NAS 上的路徑（可以複製），例如 SMB 分享路徑。

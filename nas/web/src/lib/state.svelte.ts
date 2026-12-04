@@ -1,7 +1,7 @@
 // 全域狀態：曲庫、工作、AI 伺服器、設定，以及畫面的選取與收合。
 // 初次載入 GET /library，之後靠 SSE（/api/v1/events）更新，不輪詢。
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { api, type BackupView, type FolderView, type JobSummary, type Settings, type SongView, type Worker } from './api'
+import { api, type BackupView, type FolderView, type JobSummary, type Settings, type SongView, type UpdateStatus, type Worker } from './api'
 import { prefs } from './prefs.svelte'
 import { load, save } from './util'
 
@@ -16,6 +16,9 @@ class Store {
   jobs = $state<JobSummary[]>([])
   workers = $state<Worker[]>([])
   backup = $state<BackupView | null>(null)
+  update = $state<UpdateStatus | null>(null)
+  /** 新版本橫幅按了 ✕（稍後）：這次開著的期間不再顯示 */
+  updateLater = $state(false)
 
   /** 選取的資料夾（新歌存入這裡）；空字串 = 最上層 */
   collapsed = new SvelteSet<string>(load<string[]>('collapsed', []))
@@ -42,6 +45,7 @@ class Store {
     this.workers = data.workers
     this.jobs = data.jobs
     api<BackupView>('/backup').then((b) => (this.backup = b)).catch(() => {})
+    api<UpdateStatus>('/update').then((u) => (this.update = u)).catch(() => {})
     if (prefs.newSongFolder && !this.folders.some((f) => f.id === prefs.newSongFolder)) prefs.set('newSongFolder', '')
     for (const id of [...this.selected]) if (!this.songs.has(id)) this.selected.delete(id)
     if (!this.selectedJob && this.jobs.length) this.selectedJob = this.jobs[0].id
@@ -76,6 +80,7 @@ class Store {
     es.addEventListener('readings', (e) => this.emit('readings', JSON.parse((e as MessageEvent).data)))
     es.addEventListener('settings', (e) => (this.settings = JSON.parse((e as MessageEvent).data)))
     es.addEventListener('backup', (e) => (this.backup = JSON.parse((e as MessageEvent).data)))
+    es.addEventListener('update', (e) => (this.update = JSON.parse((e as MessageEvent).data)))
     es.onerror = () => {
       this.connected = false // EventSource 會自己重連；連上時收到 hello
     }
