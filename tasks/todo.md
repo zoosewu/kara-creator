@@ -19,7 +19,7 @@
 - [x] 網頁：設定最後一節「關於」（名稱＋版本＋檢查更新、tagline、狀態列、自動檢查、連結列、作者的其他專案卡片）；有新版時「更新」展開更新指令
 - [x] 網頁：右下角浮動橫幅（主／次版較新且沒略過）：版本說明・略過此版本・更新・✕
 - [x] 文件（frontend.md、nas-server.md、deploy.md）、AGENTS.md 加 zoo-release 段落、截圖重跑
-- [ ] 第一次發布 v0.1.0（先用 `publish: false` 測試 tag）：等使用者同意 push
+- [x] 第一次發布 v0.1.0（2026-12-07；測試 tag v0.0.0-test.1 的草稿 Release 要使用者在網頁上刪除）
 - 規範不適用：AI 映像（約 9 GB）不用共用的 docker-image.yml（runner 硬碟與 gha 快取放不下），自己建、標籤規則相同
 - 沒做：zoo-release 的 C（授權：CONTRIBUTING.md、PR 範本、contributor-license workflow）
 
