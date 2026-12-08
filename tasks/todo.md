@@ -21,7 +21,7 @@
 - [x] 文件（frontend.md、nas-server.md、deploy.md）、AGENTS.md 加 zoo-release 段落、截圖重跑
 - [x] 第一次發布 v0.1.0（2026-12-07；測試 tag v0.0.0-test.1 的草稿 Release 要使用者在網頁上刪除）
 - 規範不適用：AI 映像（約 9 GB）不用共用的 docker-image.yml（runner 硬碟與 gha 快取放不下），自己建、標籤規則相同
-- 沒做：zoo-release 的 C（授權：CONTRIBUTING.md、PR 範本、contributor-license workflow）
+- [x] zoo-release 的 C（授權）：README 商業授權、CONTRIBUTING.md、PR 範本、contributor-license workflow（2026-12-08）；ruleset 由使用者設定
 
 ## 本來就是卡拉 OK 版的歌（2026-10-27）
 

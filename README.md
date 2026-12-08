@@ -116,5 +116,7 @@ cd kara-creator\worker
 
 ## 授權
 
-程式碼以 [GNU AGPL-3.0](LICENSE) 授權。映像內的 ffmpeg、yt-dlp、deno、Noto Sans CJK 字型與各 Python 套件依其各自的授權。
+本專案以 [AGPL-3.0](LICENSE) 授權。如需以 AGPL-3.0 以外的條款使用（例如閉源的商業產品），可另外取得商業授權，請透過 [GitHub Issues](https://github.com/zoosewu/kara-creator/issues) 聯絡。
+
+映像內的 ffmpeg、yt-dlp、deno、Noto Sans CJK 字型與各 Python 套件依其各自的授權。
 歌曲、影片與歌詞的著作權屬於原作者，本專案不包含也不散布這些內容。

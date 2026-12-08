@@ -1,0 +1,8 @@
+# 貢獻授權檢查（zoo-release docs/LICENSING.md 第 5 節）：PR 說明沒有勾選同意 CONTRIBUTING.md 的貢獻授權時失敗。
+name: contributor-license
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+jobs:
+  agreement:
+    uses: zoosewu/zoo-release/.github/workflows/contributor-license.yml@v1
