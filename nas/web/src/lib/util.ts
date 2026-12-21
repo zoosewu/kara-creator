@@ -27,10 +27,12 @@ export function fmtTime(iso?: string | null): string {
   return new Date(iso).toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit' })
 }
 
+/** 日期＋24 小時制：「12/21 14:03」；不是今年的加上年份：「2025/12/21 14:03」。 */
 export function fmtDateTime(iso?: string | null): string {
   if (!iso) return ''
   const d = new Date(iso)
-  return d.toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const year = d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined
+  return d.toLocaleString('zh-TW', { hour12: false, year, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 /** 相對日期＋24 小時制：「今天 14:31」「昨天 09:05」「12/1 14:31」。 */
