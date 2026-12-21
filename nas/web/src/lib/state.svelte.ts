@@ -70,7 +70,12 @@ class Store {
       const j = JSON.parse((e as MessageEvent).data) as JobSummary
       const i = this.jobs.findIndex((x) => x.id === j.id)
       if (i >= 0) this.jobs[i] = j
-      else this.jobs = [j, ...this.jobs]
+      else {
+        this.jobs = [j, ...this.jobs]
+        if ((j.status === 'queued' || j.status === 'running') && needsWorker(j) && !this.hasWorker()) {
+          this.notify('目前沒有 AI 伺服器可以處理，工作會一直排隊。請聯絡管理員。', true)
+        }
+      }
       this.emit('job', j)
     })
     es.addEventListener('job.log', (e) => this.emit('job.log', JSON.parse((e as MessageEvent).data)))
@@ -207,6 +212,11 @@ class Store {
 
   // ---- 工作 ----
 
+  /** 有沒有能接工作的 AI 伺服器（在線、沒停用、版本相同）。 */
+  hasWorker() {
+    return this.workers.some((w) => w.online && !w.disabled && w.version_ok)
+  }
+
   async runJob(songs: string[], steps: string[], extra: Record<string, unknown> = {}) {
     const res = await this.run(() =>
       api<{ created: JobSummary[]; skipped: Record<string, number>; errors?: string[] }>('/jobs', {
@@ -217,6 +227,11 @@ class Store {
     if (res?.created[0]) this.selectedJob = res.created[0].id
     return res
   }
+}
+
+/** 這件工作要不要 AI 伺服器（只下載、資料備份不用）。 */
+function needsWorker(j: JobSummary) {
+  return j.lane !== 'system' && j.steps.some((s) => s !== 'download')
 }
 
 export const store = new Store()

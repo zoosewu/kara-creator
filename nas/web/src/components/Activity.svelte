@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, type JobSummary, type Worker } from '../lib/api'
   import { store } from '../lib/state.svelte'
-  import { fmtTime, STEP_NAMES } from '../lib/util'
+  import { fmtDateTime, fmtTime, STEP_NAMES } from '../lib/util'
   import Icon from './Icon.svelte'
 
   const LANES: [string, string, string][] = [
@@ -139,7 +139,7 @@
           >
             <span class="dot"></span>
             <span class="job-title ellipsis">{j.title || j.url}</span>
-            <span class="job-time">{fmtTime(j.created)}</span>
+            <span class="job-time">{fmtDateTime(j.created)}</span>
             <span class="job-sub ellipsis" class:with-cancel={cancellable || retryable}>{sub(j)}</span>
             {#if cancellable}
               <button
