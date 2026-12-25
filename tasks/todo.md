@@ -8,6 +8,16 @@
 - [ ] Windows 直接執行 worker（`worker/setup.ps1`、`worker.ps1`）：保留但沒實測過；使用者部署遇到問題再討論（2026-10-04）
 - [ ] `nas-server.md`「資源檢查清單」：在 Mac 上量閒置記憶體、閒置時不碰硬碟（需要使用者的 Mac）
 
+## 單句手動逐字對齊（2026-12-25）
+
+使用者：有時某一句 AI 就是對不上；要「邊聽邊敲」和「波形拖曳」兩種都做。
+- [x] `timing.SetWords`：照使用者的逐字時間，前句壓縮 / 往前推、後句從前面壓縮 / 往後推；`timing/edits` 加 `words`
+- [x] 之後改歌詞時算手動調過（保留開頭）
+- [x] `AlignPanel.svelte`：敲拍子 + 波形拖曳；「AI 對時」按鈕改成「對時 ▾」
+- [x] 驗證：Go vet / race 測試、svelte-check、build；Playwright + 假的 AI 伺服器實際敲拍子、拖曳、完成、儲存、取消、手機版面
+- [ ] 使用者在自己的瀏覽器用真實的歌試用
+- [ ] 順帶發現：`.webm` 的影片去人聲會失敗（伴奏固定編成 AAC，webm 放不下）
+
 ## 「關於」頁與更新檢查（zoo-release v1，2026-12-04）
 
 規範：zoo-release docs/UI.md 第 1–4 節、UPDATE.md、RELEASE.md；其他專案依 apex-code docs/API.md。

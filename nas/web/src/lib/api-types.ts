@@ -506,7 +506,7 @@ export interface paths {
         put?: never;
         /**
          * 依序套用一串時間的調整
-         * @description 每一步是移動一句（和「移動一句」相同）或套用 AI 重對的結果；全部成功才存檔。dry_run 只回傳結果不存檔，給畫面預覽還沒儲存的調整。
+         * @description 每一步是移動一句（和「移動一句」相同）、手動逐字對齊一句，或套用 AI 重對的結果；全部成功才存檔。dry_run 只回傳結果不存檔，給畫面預覽還沒儲存的調整。
          */
         post: operations["edit-timing"];
         delete?: never;
@@ -690,6 +690,7 @@ export interface components {
             following?: boolean;
             /** Format: int64 */
             line: number;
+            manual?: boolean;
             pushed?: number[];
             retime?: string;
             text: string;
@@ -1400,6 +1401,18 @@ export interface components {
             /** Format: int64 */
             width?: number;
         };
+        Span: {
+            /**
+             * Format: double
+             * @description 結束（秒）
+             */
+            end: number;
+            /**
+             * Format: double
+             * @description 開始（秒）
+             */
+            start: number;
+        };
         Status: {
             approval: string;
             download: string;
@@ -1485,6 +1498,8 @@ export interface components {
              * @description 新的開始時間（秒）；和 delta 擇一
              */
             start?: number;
+            /** @description 手動逐字對齊：這句每個字的時間（字數要相同）；有給就不看 delta、start */
+            words?: components["schemas"]["Span"][];
         };
         TimingEdits: {
             /**

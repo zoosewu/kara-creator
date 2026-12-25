@@ -10,6 +10,7 @@
   import { store } from '../lib/state.svelte'
   import { ui, type StudioOpts } from '../lib/ui.svelte'
   import { fmtClock, nextSinger, sameText } from '../lib/util'
+  import AlignPanel from './AlignPanel.svelte'
   import Icon from './Icon.svelte'
 
   let props: { id: string; opts: StudioOpts } = $props()
@@ -44,7 +45,7 @@
   let textChanged = $state(false)
   // 還沒儲存的調整（按「儲存」才送出，避免誤觸）：時間的調整（移動、AI 重對的結果）依序記在 ops，
   // NAS 用 dry run 算出預覽（連鎖推動和存檔時相同）；文字、演唱者記在 edits。saved* 是 NAS 上目前的內容，復原時用
-  type TimingOp = { line: number; delta?: number; retime?: RetimeResult }
+  type TimingOp = { line: number; delta?: number; retime?: RetimeResult; words?: { start: number; end: number }[] }
   let ops = $state<TimingOp[]>([])
   let edits = $state(new Map<number, { text?: string; singer?: string }>())
   let savedLines: EditorLine[] = []
@@ -55,7 +56,9 @@
     const out = new Set(edits.keys())
     timing.forEach((t, i) => {
       const s = savedTiming[i]
-      if (!s || Math.abs(t.start - s.start) > 0.0005 || Math.abs(t.end - s.end) > 0.0005) out.add(i)
+      const moved = (a: { start: number; end: number }, b?: { start: number; end: number }) =>
+        !b || Math.abs(a.start - b.start) > 0.0005 || Math.abs(a.end - b.end) > 0.0005
+      if (moved(t, s) || t.words.some((w, k) => moved(w, s.words[k]))) out.add(i)
     })
     return out
   })
@@ -593,11 +596,50 @@
     return save({ ask: false })
   }
 
+  // ---- 手動逐字對齊 ----
+
+  let tapping = $state<{ index: number; mode: Mode; track: Track } | null>(null)
+  let panel = $state<ReturnType<typeof AlignPanel>>()
+  let vocals = $derived(song?.media.find((m) => m.kind === 'vocals'))
+
+  /** 打開手動對齊：改聽人聲比較好抓開唱的點，關掉時換回原本的版本。 */
+  function openAlign(i: number) {
+    select(i)
+    follow = false
+    tapping = { index: i, mode, track }
+    setSource('live', vocals ? 'vocals' : 'original', Math.max(0, timing[i].start - 2), false)
+  }
+
+  /** changed：有改時間的話停在「模擬」，燒好的字幕看不到新的時間。 */
+  function closeAlign(changed = false) {
+    const was = tapping
+    if (!was) return
+    tapping = null
+    video?.pause()
+    setSource(changed ? 'live' : was.mode, was.track, pos(), false)
+    select(was.index, { manual: false })
+  }
+
+  async function finishAlign(words: { start: number; end: number }[]) {
+    const i = tapping!.index
+    const changed = Boolean(panel?.changed())
+    if (changed) {
+      const v = await preview([...ops, { line: i, words: words.map((w) => ({ start: w.start, end: w.end })) }])
+      if (!v) return
+      const pushed = v.pushed ?? []
+      statusText = `第 ${i + 1} 句手動對齊` + (pushed.length ? `，第 ${[...pushed].sort((a, b) => a - b).map((k) => k + 1).join('、')} 句跟著挪` : '')
+    }
+    closeAlign(changed)
+  }
+
+  const discardAlign = () => !panel?.changed() || confirm('手動對齊還沒按「完成」，確定不要了？')
+
   function retimeMenu(anchor: HTMLElement, i: number) {
     const count = timing.length - i
     menu.show(anchor, '', [
-      { label: '這句重新對時', desc: 'AI 從這句目前的開頭重新抓每個字的時間；其他句子不動，幾秒完成', action: () => retime(i, 'line') },
-      { label: `從這句到最後重新對時（${count} 句）`, desc: '這句之前的不動，約 10–30 秒', action: () => retime(i, 'from') },
+      { label: '手動逐字對齊', desc: 'AI 對不上時自己來：邊聽邊敲每個字，再到波形上微調', action: () => openAlign(i) },
+      { label: 'AI 這句重新對時', desc: 'AI 從這句目前的開頭重新抓每個字的時間；其他句子不動，幾秒完成', action: () => retime(i, 'line') },
+      { label: `AI 從這句到最後重新對時（${count} 句）`, desc: '這句之前的不動，約 10–30 秒', action: () => retime(i, 'from') },
     ])
   }
 
@@ -649,6 +691,7 @@
   }
 
   function close() {
+    if (tapping && !discardAlign()) return
     if (dirty && !confirm(`有 ${draftCount} 句的調整還沒儲存，確定不儲存就關閉？`)) return
     if (!dirty && pendingJob && !confirm('AI 對時還沒做完，關閉後結果不會留下，確定關閉？')) return
     video?.pause()
@@ -673,6 +716,18 @@
 
   function onKey(e: KeyboardEvent) {
     if (ui.song || ui.editor) return
+    if (tapping) {
+      if (e.key === 'Escape') return discardAlign() && closeAlign()
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault() // 焦點在按鈕上時也只敲一次
+        if (!e.repeat) panel?.tap()
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        seekTo(pos() + (e.key === 'ArrowLeft' ? -2 : 2))
+      }
+      return
+    }
     if (e.key === 'Escape') {
       if (menu.open) return menu.close()
       if (sheetOpen) return (sheetOpen = false)
@@ -712,7 +767,7 @@
   let fontFamily = $derived(song?.font ? `kara-${song.font.id.slice(0, 12)}` : '')
 </script>
 
-<svelte:window onkeydown={onKey} onbeforeunload={(e) => (dirty || pendingJob) && e.preventDefault()} />
+<svelte:window onkeydown={onKey} onbeforeunload={(e) => (dirty || pendingJob || tapping) && e.preventDefault()} />
 <svelte:head>
   {#if song?.font}{@html `<style>@font-face { font-family: "${fontFamily}"; src: url("${song.font.url}"); }</style>`}{/if}
 </svelte:head>
@@ -913,7 +968,7 @@
             onratechange={media.rate}
           ></video>
           <audio bind:this={audio} preload="auto" onwaiting={media.audioWaiting} oncanplay={media.audioReady} onplaying={media.audioReady}></audio>
-          {#if !burned}
+          {#if !burned && !tapping}
             <div class="live-trans" style="font-size:{transFont}px;top:{transTop}px;left:{subSide}px;right:{subSide}px">{trans}</div>
             <div
               class="live-sub"
@@ -963,6 +1018,22 @@
         </div>
       </div>
       <div class="studio-side">
+        {#if tapping}
+          <AlignPanel
+            bind:this={panel}
+            index={tapping.index}
+            words={timing[tapping.index].words}
+            audio={[vocals?.audio, vocals?.url].filter((u): u is string => Boolean(u))}
+            {now}
+            {paused}
+            time={pos}
+            seek={seekTo}
+            play={() => video?.play().catch(() => {})}
+            pause={() => video?.pause()}
+            ondone={finishAlign}
+            oncancel={() => discardAlign() && closeAlign()}
+          />
+        {/if}
         <div class="desk-only studio-notices">{@render notices()}</div>
         <div class="studio-lines">
           {#if !lyricIdx.length}
@@ -1082,11 +1153,11 @@
                   <button
                     type="button"
                     class="btn small ai-btn"
-                    disabled={!t || t.mismatch || Boolean(pendingJob)}
+                    disabled={!t || t.mismatch}
                     aria-haspopup="menu"
-                    title="讓 AI 從這句目前的開頭重新抓時間"
-                    aria-label="AI 對時"
-                    onclick={(e) => (e.stopPropagation(), retimeMenu(e.currentTarget, i))}><Icon name="sparkle" /><span class="btn-text">AI 對時</span><Icon name="caret" /></button
+                    title="手動逐字對齊，或讓 AI 重新抓時間"
+                    aria-label="對時"
+                    onclick={(e) => (e.stopPropagation(), retimeMenu(e.currentTarget, i))}><Icon name="sparkle" /><span class="btn-text">對時</span><Icon name="caret" /></button
                   >
                 </div>
               </div>

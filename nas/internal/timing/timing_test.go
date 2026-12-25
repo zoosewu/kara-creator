@@ -115,3 +115,42 @@ func TestClone(t *testing.T) {
 		t.Fatal("修改複本不該影響原本的")
 	}
 }
+
+func TestSetWords(t *testing.T) {
+	line := func(times ...float64) wp.Line {
+		ln := wp.Line{}
+		for i := 0; i+1 < len(times); i += 2 {
+			ln.Words = append(ln.Words, wp.Word{Text: "啦", Start: times[i], End: times[i+1]})
+		}
+		ln.Start, ln.End = times[0], times[len(times)-1]
+		return ln
+	}
+	a := &Alignment{Lines: []wp.Line{line(1, 2, 2, 3), line(4, 4, 4, 4), line(5, 6, 6, 7)}}
+	// 和前後句都重疊：使用者的時間照用，前一句壓縮、後一句從前面壓縮
+	pushed, err := a.SetWords(1, []Span{{2.5, 3.5}, {3.5, 5.5}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Lines[1].Start != 2.5 || a.Lines[1].End != 5.5 || a.Lines[1].Words[1].Start != 3.5 {
+		t.Fatalf("%+v", a.Lines[1])
+	}
+	if a.Lines[0].End > 2.5 || a.Lines[2].Start != 5.5 || a.Lines[2].End != 7 || a.Lines[2].Words[1].Start != 6.25 {
+		t.Fatalf("%+v", a.Lines)
+	}
+	if len(pushed) != 1 || pushed[0] != 2 || !a.adjusted()[1] || !a.adjusted()[2] {
+		t.Fatalf("%v %v", pushed, a.adjusted())
+	}
+	// 後一句剩下的長度不夠：整句往後推
+	if _, err := a.SetWords(1, []Span{{2.5, 3.5}, {3.5, 6.9}}, now); err != nil || a.Lines[2].Start != 6.9 || a.Lines[2].End <= 7 {
+		t.Fatalf("%v %+v", err, a.Lines[2])
+	}
+	before := a.Clone()
+	for _, bad := range [][]Span{{{2.5, 3}}, {{3, 4}, {3.5, 5}}, {{3, 3}, {3, 3.1}}, {{0, 1}, {1, 2}}} {
+		if _, err := a.SetWords(1, bad, now); err == nil {
+			t.Fatalf("應該拒絕 %v", bad)
+		}
+	}
+	if !reflect.DeepEqual(a, before) {
+		t.Fatal("出錯時不能修改")
+	}
+}

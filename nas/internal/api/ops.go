@@ -262,7 +262,7 @@ func register(api huma.API, a *app.App) {
 		})
 
 	huma.Register(api, op("edit-timing", http.MethodPost, "/songs/{id}/timing/edits", "依序套用一串時間的調整",
-		"每一步是移動一句（和「移動一句」相同）或套用 AI 重對的結果；全部成功才存檔。dry_run 只回傳結果不存檔，給畫面預覽還沒儲存的調整。", tLyrics),
+		"每一步是移動一句（和「移動一句」相同）、手動逐字對齊一句，或套用 AI 重對的結果；全部成功才存檔。dry_run 只回傳結果不存檔，給畫面預覽還沒儲存的調整。", tLyrics),
 		func(ctx context.Context, in *timingEditsIn) (*body[app.TimingView], error) {
 			v, err := a.EditTiming(in.ID, in.Body)
 			if err != nil {

@@ -15,7 +15,7 @@ const RetimeLyrics = "lyrics"
 //
 //  1. 用每句歌詞的指紋（LineLyrics）逐句比對新舊歌詞（difflib）
 //  2. 沒改的句子沿用原本的時間；刪掉的句子拿掉；改了或新增的句子交給 AI，範圍在前後沒改的句子之間
-//  3. 手動調過的句子（移動過、被連鎖推動）改了字時保留開頭，只重對句內的字
+//  3. 手動調過的句子（移動過、逐字對齊過、被連鎖推動）改了字時保留開頭，只重對句內的字
 
 // Gap 是要交給 AI 的一段：新歌詞的第 From～To-1 句（連續改到的句子算同一段，前後都是沒改的句子或歌曲的頭尾）。
 // Pins 是段落裡手動調過的句子（新的句子編號 → 原本的開頭）：保留開頭，只重對句內的字。
@@ -189,6 +189,13 @@ func (a *Alignment) adjusted() map[int]bool {
 	out := map[int]bool{}
 	for _, adj := range a.Adjustments {
 		switch {
+		case adj.Manual:
+			out[adj.Line] = true
+			if adj.Pushed != nil {
+				for _, k := range *adj.Pushed {
+					out[k] = true
+				}
+			}
 		case adj.Delta != nil:
 			out[adj.Line] = true
 			if adj.Following != nil && *adj.Following {

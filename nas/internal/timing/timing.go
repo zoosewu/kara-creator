@@ -38,6 +38,7 @@ type Adjustment struct {
 	Pushed    *[]int   `json:"pushed,omitempty"`    // 移動：一起被推動的句子
 	Retime    string   `json:"retime,omitempty"`    // AI 重對：from | line
 	Anchor    *float64 `json:"anchor,omitempty"`    // AI 重對：以這個時間為開頭
+	Manual    bool     `json:"manual,omitempty"`    // 手動逐字對齊
 	At        string   `json:"at"`
 }
 
@@ -195,6 +196,82 @@ func (a *Alignment) Shift(line int, delta float64, following bool, now string) (
 	a.Adjustments = append(a.Adjustments, Adjustment{Line: line, Text: lines[line].Text, Delta: &delta,
 		Following: &following, Pushed: &p, At: now})
 	return pushed, nil
+}
+
+// Span 是手動對齊時一個字的時間。
+type Span struct {
+	Start float64 `json:"start" minimum:"0" doc:"開始（秒）"`
+	End   float64 `json:"end" minimum:"0" doc:"結束（秒）"`
+}
+
+// SetWords 把第 line 句的逐字時間換成手動對齊的結果（字不變），回傳一起被推動的句子。
+// 使用者給的時間照用，讓位的是前後句：前面的同 Shift（不夠長就往前推、唱不完的壓縮）；
+// 後面的開頭被蓋到時從前面壓縮，剩下的長度不夠才整句往後推。出錯時 a 不會被修改。
+func (a *Alignment) SetWords(line int, spans []Span, now string) ([]int, error) {
+	if line < 0 || line >= len(a.Lines) {
+		return nil, invalid("沒有這一句")
+	}
+	if len(spans) != len(a.Lines[line].Words) || len(spans) == 0 {
+		return nil, invalid("字數和這句對不上，請關掉重開再試")
+	}
+	words := append([]wp.Word(nil), a.Lines[line].Words...)
+	last := 0.0
+	for i, s := range spans {
+		start, end := round3(s.Start), round3(s.End)
+		if !(start >= last && end >= start && end < math.MaxFloat32) {
+			return nil, invalid("第 %d 個字的時間順序不對", i+1)
+		}
+		words[i].Start, words[i].End, last = start, end, end
+	}
+	start, end := words[0].Start, words[len(words)-1].End
+	if end-start < MinLine-0.0005 {
+		return nil, invalid("整句至少要 %.1f 秒", MinLine)
+	}
+	floor := 0.0
+	for _, ln := range a.Lines[:line] {
+		floor += minLength(ln)
+	}
+	if start < floor {
+		return nil, invalid("開頭不能早於 %.2f 秒（前面的句子都已經擠到最短）", floor)
+	}
+
+	lines := a.Lines
+	lines[line].Words, lines[line].Start, lines[line].End = words, start, end
+	pushed := []int{}
+	first := line // 往前推到第幾句
+	for k := line; k > 0; k-- {
+		latest := lines[k].Start - minLength(lines[k-1])
+		if lines[k-1].Start <= latest {
+			break
+		}
+		move(&lines[k-1], latest-lines[k-1].Start)
+		pushed = append(pushed, k-1)
+		first = k - 1
+	}
+	for k := max(first-1, 0); k < line; k++ {
+		fitBefore(&lines[k], lines[k+1].Start)
+	}
+	for k := line + 1; k < len(lines) && lines[k].Start < lines[k-1].End; k++ {
+		fitAfter(&lines[k], lines[k-1].End)
+		pushed = append(pushed, k)
+	}
+	p := append([]int{}, pushed...)
+	a.Adjustments = append(a.Adjustments, Adjustment{Line: line, Text: LineText(lines[line]), Manual: true, Pushed: &p, At: now})
+	return pushed, nil
+}
+
+// fitAfter：這句在 limit（上一句結尾）之前就開唱的話，依比例壓縮到 limit 之後；剩下的長度不夠就整句往後移。
+func fitAfter(ln *wp.Line, limit float64) {
+	if ln.End-limit < minLength(*ln) {
+		move(ln, limit-ln.Start)
+		return
+	}
+	factor := (ln.End - limit) / (ln.End - ln.Start)
+	for i := range ln.Words {
+		ln.Words[i].Start = round3(ln.End - (ln.End-ln.Words[i].Start)*factor)
+		ln.Words[i].End = round3(ln.End - (ln.End-ln.Words[i].End)*factor)
+	}
+	ln.Start = round3(limit)
 }
 
 // 重對方式。

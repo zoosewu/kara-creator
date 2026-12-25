@@ -61,6 +61,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "manual": {
+            "type": "boolean"
+          },
           "pushed": {
             "items": {
               "format": "int64",
@@ -1851,6 +1854,28 @@
         ],
         "type": "object"
       },
+      "Span": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "結束（秒）",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "start": {
+            "description": "開始（秒）",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
       "Status": {
         "additionalProperties": false,
         "properties": {
@@ -2072,6 +2097,14 @@
             "description": "新的開始時間（秒）；和 delta 擇一",
             "format": "double",
             "type": "number"
+          },
+          "words": {
+            "description": "手動逐字對齊：這句每個字的時間（字數要相同）；有給就不看 delta、start",
+            "items": {
+              "$ref": "#/components/schemas/Span"
+            },
+            "maxItems": 1000,
+            "type": "array"
           }
         },
         "required": [
@@ -3852,7 +3885,7 @@
     },
     "/api/v1/songs/{id}/timing/edits": {
       "post": {
-        "description": "每一步是移動一句（和「移動一句」相同）或套用 AI 重對的結果；全部成功才存檔。dry_run 只回傳結果不存檔，給畫面預覽還沒儲存的調整。",
+        "description": "每一步是移動一句（和「移動一句」相同）、手動逐字對齊一句，或套用 AI 重對的結果；全部成功才存檔。dry_run 只回傳結果不存檔，給畫面預覽還沒儲存的調整。",
         "operationId": "edit-timing",
         "parameters": [
           {
