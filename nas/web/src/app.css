@@ -110,6 +110,10 @@ input[type=range] { padding: 0; border: none; border-radius: 0; background: none
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.06); background: var(--accent); }
 .btn.small { padding: 4px 10px; font-size: 12px; }
+/* 分割按鈕：左邊直接做預設動作，右邊開選單。 */
+.btn-split { display: flex; }
+.btn-split .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.btn-split .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
 .btn:disabled { opacity: .45; cursor: default; }
 .icon-btn {
   display: inline-grid; place-items: center;
@@ -721,8 +725,9 @@ ruby.editing { background: var(--accent-soft); }
 .live-sub .rb-text { display: flex; justify-content: center; padding: 0 .15em; font-size: .45em; line-height: 1.1; white-space: nowrap; }
 .live-sub .rb-text .w { padding: 0 .075em; }
 .live-sub .sub-row { padding-top: .35em; }
-.ai-btn { color: var(--accent); gap: 2px; }
-.ai-btn svg { width: 12px; height: 12px; transform: rotate(90deg); }
+.ai-btn { color: var(--accent); }
+.line-tools .ai-more { padding-inline: 6px; justify-content: center; }
+.line-tools .ai-more svg { margin: 0; transform: rotate(90deg); }
 .tool-icon { width: 26px; height: 26px; }
 .tool-icon svg { width: 13px; height: 13px; }
 .studio-text { display: flex; align-items: center; gap: 4px; }
@@ -827,6 +832,16 @@ ruby.slot rt { color: var(--border); }
 .studio-time-under { display: none; }
 /* 列表底下留一段空白：跟著播放時最後幾句也能捲到正中間 */
 .studio-lines::after { content: ""; display: block; height: 45%; }
+/* 現在位置：疊在兩句之間、不佔高度，出現和消失都不會讓歌詞跳動。 */
+.now-mark { position: relative; z-index: 1; height: 0; scroll-margin-block: 12px; }
+.now-mark:first-child { top: 9px; }
+.now-mark::before { content: ""; position: absolute; inset: -1px 4px auto; height: 2px; background: var(--accent); }
+.now-mark span {
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); white-space: nowrap; padding: 1px 10px; border-radius: 999px;
+  font-size: 11px; font-variant-numeric: tabular-nums; background: var(--accent); color: var(--on-accent);
+}
+.now-back { position: relative; height: 0; z-index: 2; }
+.now-back .btn { position: absolute; right: 12px; bottom: 8px; box-shadow: var(--shadow); white-space: nowrap; }
 
 /* 歌詞欄比較窄（平板橫式、桌機的右欄）：每句還是一行，時間放到歌詞下面、不顯示句號，歌詞才有空間 */
 @container (max-width: 640px) {
@@ -839,9 +854,10 @@ ruby.slot rt { color: var(--border); }
 }
 /* 很窄（手機）：按鈕只剩圖示（滑鼠提示與無障礙標籤有完整說明） */
 @container (max-width: 480px) {
-  .line-tools .btn-text, .line-tools .ai-btn svg:last-child { display: none; }
+  .line-tools .btn-text { display: none; }
   .line-tools .btn { width: 36px; height: 36px; padding: 0; justify-content: center; }
   .line-tools .btn svg { width: 16px; height: 16px; }
+  .line-tools .ai-more { width: 24px; }
 }
 
 
@@ -958,7 +974,11 @@ ruby.slot rt { color: var(--border); }
 /* 手動逐字對齊：佔用歌詞欄 */
 .studio-side:has(.align-panel) > :not(.align-panel) { display: none; }
 .align-panel { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
-.align-panel h3 { margin: 0; font-size: 14px; }
+.align-neighbor, .align-current { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 6px 4px; text-align: left; font-family: var(--lyric-font); }
+.align-neighbor { min-height: 36px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 15px; cursor: pointer; }
+.align-neighbor:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.align-neighbor:disabled { cursor: default; }
+div.align-neighbor { cursor: default; background: none; }
 .align-words { display: flex; flex-wrap: wrap; gap: 4px; }
 .align-words button {
   border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; cursor: pointer;
@@ -967,9 +987,8 @@ ruby.slot rt { color: var(--border); }
 }
 .align-words button.next { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .align-wave { position: relative; flex: none; }
-.align-wave canvas { display: block; width: 100%; height: 120px; border-radius: 8px; background: var(--surface-2); touch-action: none; }
-.align-wave-state { position: absolute; inset: auto 8px 6px auto; font-size: 12px; color: var(--muted); }
+.align-wave canvas { display: block; width: 100%; height: 150px; border-radius: 8px; background: var(--surface-2); touch-action: none; }
+.align-wave-state { position: absolute; inset: auto 8px 16px auto; font-size: 12px; color: var(--muted); }
 .align-tap { flex: none; min-height: 56px; font-size: 16px; justify-content: center; touch-action: manipulation; }
 .align-tap kbd { margin-left: 8px; font: 11px var(--font); opacity: .75; }
-.align-hint { margin: 0; font-size: 12px; color: var(--muted); }
-.align-foot { display: flex; gap: 8px; margin-top: auto; }
+.align-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }

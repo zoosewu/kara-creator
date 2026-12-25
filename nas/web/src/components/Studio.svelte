@@ -40,6 +40,11 @@
   let audio = $state<HTMLAudioElement>()
   let selected = $state(0)
   let playing = $state(-1)
+  // 沒有句子在唱時（前奏、間奏、尾奏）現在位置在第幾句前面（= 句數是最後一句之後；-1 = 有句子在唱）
+  let gap = $state(-1)
+  let list = $state<HTMLElement>()
+  let mark = $state<HTMLElement>()
+  let away = $state(false) // 現在位置捲出歌詞欄了
   let follow = $state(prefs.studioFollow)
   let retimed = $state(false)
   let textChanged = $state(false)
@@ -405,12 +410,15 @@
     const show =
       current >= 0 && !(longGap && now > timing[current].end + SUB_LINGER) && !(!following && now > timing[current].end + SUB_LINGER) ? current : -1
     const p = current >= 0 && now <= timing[current].end + 0.3 ? current : -1
-    if (p !== playing) {
+    const g = p < 0 ? current + 1 : -1
+    if (p !== playing || g !== gap) {
       playing = p
-      if (follow && p >= 0) {
-        selected = p
-        if (!v.paused) rows[p]?.scrollIntoView({ block: 'center', behavior: 'smooth' }) // 跟著播放：唱到的句子放在正中間
-      }
+      gap = g
+      if (follow && p >= 0) selected = p
+      tick().then(() => {
+        if (follow && !v.paused) showPosition('smooth') // 跟著播放：現在位置放在正中間
+        else checkAway()
+      })
     }
     let t0 = show
     if (t0 < 0) {
@@ -479,6 +487,23 @@
     const ruby = language === 'ja' && line?.segments?.some((s) => s.ruby) && !timeOf(i)?.mismatch
     const chars = ruby ? charTimes(line.text, words) : null
     return { line, words, chars, text: Array.from(line?.text ?? '') }
+  }
+
+  // ---- 現在唱到哪 ----
+
+  const position = () => (playing >= 0 ? rows[playing] : mark)
+
+  function showPosition(behavior: ScrollBehavior = 'auto') {
+    position()?.scrollIntoView({ block: 'center', behavior })
+    checkAway()
+  }
+
+  function checkAway() {
+    const el = position()
+    if (!el || !list) return void (away = false)
+    const a = list.getBoundingClientRect()
+    const b = el.getBoundingClientRect()
+    away = b.bottom < a.top || b.top > a.bottom
   }
 
   // ---- 選取與調整 ----
@@ -598,48 +623,87 @@
 
   // ---- 手動逐字對齊 ----
 
-  let tapping = $state<{ index: number; mode: Mode; track: Track } | null>(null)
+  // 打開期間改過的句子記在 edited；取消時回到打開前的草稿（before）
+  type Aligner = { index: number; mode: Mode; track: Track; before: { ops: TimingOp[]; timing: TimingView['lines']; status: string }; edited: number[] }
+  let aligner = $state<Aligner | null>(null)
   let panel = $state<ReturnType<typeof AlignPanel>>()
+  let alignBusy = $state(false)
   let vocals = $derived(song?.media.find((m) => m.kind === 'vocals'))
 
-  /** 打開手動對齊：改聽人聲比較好抓開唱的點，關掉時換回原本的版本。 */
+  const alignLine = (i: number) => {
+    const t = timeOf(i)
+    return t ? { index: i, text: lines[lyricIdx[i]]?.text ?? t.text, words: t.words, editable: !t.mismatch && t.words.length > 0 } : undefined
+  }
+
+  /** 打開手動對齊：改聽人聲比較好抓開唱的點。 */
   function openAlign(i: number) {
     select(i)
     follow = false
-    tapping = { index: i, mode, track }
-    setSource('live', vocals ? 'vocals' : 'original', Math.max(0, timing[i].start - 2), false)
+    aligner = { index: i, mode, track, before: { ops: [...ops], timing, status: statusText }, edited: [] }
+    setSource('live', vocals ? 'vocals' : 'original', Math.max(0, timing[i].start - 1), true)
   }
 
-  /** changed：有改時間的話停在「模擬」，燒好的字幕看不到新的時間。 */
-  function closeAlign(changed = false) {
-    const was = tapping
-    if (!was) return
-    tapping = null
-    video?.pause()
-    setSource(changed ? 'live' : was.mode, was.track, pos(), false)
-    select(was.index, { manual: false })
+  /** 面板上這一句改過的話放進草稿。 */
+  async function commitAlign() {
+    const words = panel?.result()
+    if (!aligner || !words) return true
+    const i = aligner.index
+    if (!(await preview([...ops, { line: i, words }]))) return false
+    if (!aligner.edited.includes(i)) aligner.edited.push(i)
+    return true
   }
 
-  async function finishAlign(words: { start: number; end: number }[]) {
-    const i = tapping!.index
-    const changed = Boolean(panel?.changed())
-    if (changed) {
-      const v = await preview([...ops, { line: i, words: words.map((w) => ({ start: w.start, end: w.end })) }])
-      if (!v) return
-      const pushed = v.pushed ?? []
-      statusText = `第 ${i + 1} 句手動對齊` + (pushed.length ? `，第 ${[...pushed].sort((a, b) => a - b).map((k) => k + 1).join('、')} 句跟著挪` : '')
+  async function pickAlign(i: number) {
+    if (alignBusy) return
+    alignBusy = true
+    if (aligner && (await commitAlign())) {
+      aligner.index = i
+      select(i)
     }
-    closeAlign(changed)
+    alignBusy = false
   }
 
-  const discardAlign = () => !panel?.changed() || confirm('手動對齊還沒按「完成」，確定不要了？')
+  /** 儲存後關掉面板，從改過的第一句開始播。 */
+  async function saveAlign() {
+    if (alignBusy || !aligner) return
+    alignBusy = true
+    if ((await commitAlign()) && (await save({ ask: false }))) {
+      const { edited, track: was } = aligner
+      const first = Math.min(...edited)
+      aligner = null
+      follow = prefs.studioFollow
+      select(first, { manual: false })
+      setSource('live', was, Math.max(0, timing[first].start - 1), true) // 燒好的字幕看不到新的時間
+    }
+    alignBusy = false
+  }
+
+  /** 回傳有沒有關掉（使用者不想丟掉修改時不關）。 */
+  function cancelAlign() {
+    if (!aligner) return true
+    const changed = aligner.edited.length > 0 || Boolean(panel?.result())
+    if (changed && !confirm('手動對齊的修改還沒儲存，確定不要了？')) return false
+    const { before, edited } = aligner
+    if (edited.length) {
+      ops = before.ops
+      timing = before.ops.length ? before.timing : savedTiming
+      statusText = before.status
+    }
+    const { index, mode: m, track: t } = aligner
+    aligner = null
+    follow = prefs.studioFollow
+    video?.pause()
+    setSource(m, t, pos(), false)
+    select(index, { manual: false })
+    return true
+  }
 
   function retimeMenu(anchor: HTMLElement, i: number) {
     const count = timing.length - i
     menu.show(anchor, '', [
-      { label: '手動逐字對齊', desc: 'AI 對不上時自己來：邊聽邊敲每個字，再到波形上微調', action: () => openAlign(i) },
-      { label: 'AI 這句重新對時', desc: 'AI 從這句目前的開頭重新抓每個字的時間；其他句子不動，幾秒完成', action: () => retime(i, 'line') },
-      { label: `AI 從這句到最後重新對時（${count} 句）`, desc: '這句之前的不動，約 10–30 秒', action: () => retime(i, 'from') },
+      { label: 'AI 這句重新對時', desc: 'AI 從這句目前的開頭重新抓每個字的時間；其他句子不動，幾秒完成', disabled: !!pendingJob, action: () => retime(i, 'line') },
+      { label: `AI 從這句到最後重新對時（${count} 句）`, desc: '這句之前的不動，約 10–30 秒', disabled: !!pendingJob, action: () => retime(i, 'from') },
+      { label: '手動逐字對齊', desc: pendingJob ? 'AI 對時做完才能用' : 'AI 對不上時自己來：邊聽邊敲，或在波形上拉', disabled: !!pendingJob, action: () => openAlign(i) },
     ])
   }
 
@@ -691,7 +755,7 @@
   }
 
   function close() {
-    if (tapping && !discardAlign()) return
+    if (aligner) return void cancelAlign() // 手動對齊中的「關閉」只退回歌詞
     if (dirty && !confirm(`有 ${draftCount} 句的調整還沒儲存，確定不儲存就關閉？`)) return
     if (!dirty && pendingJob && !confirm('AI 對時還沒做完，關閉後結果不會留下，確定關閉？')) return
     video?.pause()
@@ -716,8 +780,12 @@
 
   function onKey(e: KeyboardEvent) {
     if (ui.song || ui.editor) return
-    if (tapping) {
-      if (e.key === 'Escape') return discardAlign() && closeAlign()
+    if (aligner) {
+      if (e.key === 'Escape') return void cancelAlign()
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        return void saveAlign()
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault() // 焦點在按鈕上時也只敲一次
@@ -767,7 +835,7 @@
   let fontFamily = $derived(song?.font ? `kara-${song.font.id.slice(0, 12)}` : '')
 </script>
 
-<svelte:window onkeydown={onKey} onbeforeunload={(e) => (dirty || pendingJob || tapping) && e.preventDefault()} />
+<svelte:window onkeydown={onKey} onbeforeunload={(e) => (dirty || pendingJob || aligner) && e.preventDefault()} />
 <svelte:head>
   {#if song?.font}{@html `<style>@font-face { font-family: "${fontFamily}"; src: url("${song.font.url}"); }</style>`}{/if}
 </svelte:head>
@@ -890,7 +958,11 @@
   <label
     class="time-following studio-follow"
     title="唱到哪句就捲到哪句（放在正中間）；手動點選某一句時會自動關掉"
-    ><input type="checkbox" bind:checked={follow} onchange={() => follow && playing >= 0 && select(playing, { manual: false })} /> 歌詞跟著播放捲動</label
+    ><input type="checkbox" bind:checked={follow} onchange={() => {
+        if (!follow) return
+        if (playing >= 0) selected = playing
+        showPosition()
+      }} /> 歌詞跟著播放捲動</label
   >
   {#if song.approval.status === 'stale'}
     <div class="approval-note">
@@ -941,7 +1013,17 @@
   {/if}
 {/snippet}
 
-<div class="overlay center" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
+{#snippet nowMark()}
+  {@const wait = timing[gap] ? Math.ceil(timing[gap].start - now) : 0}
+  {@const long = !timing[gap] || !timing[gap - 1] || timing[gap].start - timing[gap - 1].end >= 3}
+  <div class="now-mark" bind:this={mark}>
+    {#if long}
+      <span>{!timing[gap] ? '尾奏' : gap === 0 ? `前奏 · ${wait} 秒後開始` : `間奏 · ${wait} 秒後下一句`}</span>
+    {/if}
+  </div>
+{/snippet}
+
+<div class="overlay center" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !aligner && close()}>
   <div class="studio" role="dialog" aria-modal="true" aria-labelledby="studio-heading">
     <header class="sheet-head desk-only">
       <div class="grow">
@@ -968,7 +1050,7 @@
             onratechange={media.rate}
           ></video>
           <audio bind:this={audio} preload="auto" onwaiting={media.audioWaiting} oncanplay={media.audioReady} onplaying={media.audioReady}></audio>
-          {#if !burned && !tapping}
+          {#if !burned && !aligner}
             <div class="live-trans" style="font-size:{transFont}px;top:{transTop}px;left:{subSide}px;right:{subSide}px">{trans}</div>
             <div
               class="live-sub"
@@ -1018,24 +1100,31 @@
         </div>
       </div>
       <div class="studio-side">
-        {#if tapping}
-          <AlignPanel
-            bind:this={panel}
-            index={tapping.index}
-            words={timing[tapping.index].words}
-            audio={[vocals?.audio, vocals?.url].filter((u): u is string => Boolean(u))}
-            {now}
-            {paused}
-            time={pos}
-            seek={seekTo}
-            play={() => video?.play().catch(() => {})}
-            pause={() => video?.pause()}
-            ondone={finishAlign}
-            oncancel={() => discardAlign() && closeAlign()}
-          />
+        {#if aligner}
+          {#key aligner.index}
+            <AlignPanel
+              bind:this={panel}
+              line={alignLine(aligner.index)!}
+              prev={alignLine(aligner.index - 1)}
+              next={alignLine(aligner.index + 1)}
+              audio={[vocals?.audio, vocals?.url].filter((u): u is string => Boolean(u))}
+              edited={aligner.edited.length > 0}
+              busy={alignBusy}
+              {duration}
+              {now}
+              {paused}
+              time={pos}
+              seek={seekTo}
+              play={() => video?.play().catch(() => {})}
+              pause={() => video?.pause()}
+              onpick={pickAlign}
+              onsave={saveAlign}
+              oncancel={cancelAlign}
+            />
+          {/key}
         {/if}
         <div class="desk-only studio-notices">{@render notices()}</div>
-        <div class="studio-lines">
+        <div class="studio-lines" bind:this={list} onscroll={checkAway}>
           {#if !lyricIdx.length}
             <div class="empty-lyrics">
               {#if song.info.prebuilt}
@@ -1054,6 +1143,7 @@
               {@const i = lyricIdx.indexOf(docIndex)}
               {@const t = timeOf(i)}
               {@const check = qaOf(i)}
+              {#if gap === i}{@render nowMark()}{/if}
               <div
                 bind:this={rows[i]}
                 class="studio-line {check ? `qa-${check.status}` : ''}"
@@ -1150,19 +1240,33 @@
                     aria-label="這裡開唱"
                     onclick={(e) => (e.stopPropagation(), setNow(i))}><Icon name="flag" /><span class="btn-text">這裡開唱</span></button
                   >
-                  <button
-                    type="button"
-                    class="btn small ai-btn"
-                    disabled={!t || t.mismatch}
-                    aria-haspopup="menu"
-                    title="手動逐字對齊，或讓 AI 重新抓時間"
-                    aria-label="對時"
-                    onclick={(e) => (e.stopPropagation(), retimeMenu(e.currentTarget, i))}><Icon name="sparkle" /><span class="btn-text">對時</span><Icon name="caret" /></button
-                  >
+                  <div class="btn-split">
+                    <button
+                      type="button"
+                      class="btn small ai-btn"
+                      disabled={!t || t.mismatch || !!pendingJob}
+                      title={pendingJob ? 'AI 對時進行中' : 'AI 這句重新對時'}
+                      aria-label="AI 這句重新對時"
+                      onclick={(e) => (e.stopPropagation(), retime(i, 'line'))}><Icon name="sparkle" /><span class="btn-text">對時</span></button
+                    >
+                    <button
+                      type="button"
+                      class="btn small ai-btn ai-more"
+                      disabled={!t || t.mismatch}
+                      aria-haspopup="menu"
+                      title="其他對時方式"
+                      aria-label="其他對時方式"
+                      onclick={(e) => (e.stopPropagation(), retimeMenu(e.currentTarget, i))}><Icon name="caret" /></button
+                    >
+                  </div>
                 </div>
               </div>
             {/if}
           {/each}
+          {#if gap >= 0 && gap === lyricIdx.length}{@render nowMark()}{/if}
+        </div>
+        <div class="now-back">
+          {#if away}<button type="button" class="btn small" onclick={() => showPosition('smooth')}>回到目前位置</button>{/if}
         </div>
         <footer class="studio-foot" class:dirty>
           <span class="muted ellipsis grow">{dirty ? `${draftCount} 句未儲存${statusText ? `：${statusText}` : ''}` : statusText}</span>
