@@ -445,3 +445,9 @@ Playwright 把每個畫面、對話框、選單在手機 / 平板直式 / 平板
 - [x] 修正：寫 $HOME/.ssh/kara_config（絕對路徑的 IdentityFile、UserKnownHostsFile、accept-new，有使用者的 config 就 Include），export GIT_SSH_COMMAND；PUID 沒有帳號時補一筆 /etc/passwd。用 kara-nas:dev 映像測 root 與 PUID：主機金鑰自動記下、金鑰有送出（假金鑰被 GitHub 拒絕 = 驗證走到最後一步）；舊腳本在 PUID 時重現 No user exists
 - [x] 原因 2：同步狀態只記自己的 Unpushed，NAS 更新前累積的 421 個 commit 看不到、也不會補 push；修正：問 git（@{upstream}..HEAD，沒有追蹤分支時有 commit 就算），push 加 -u；NAS 啟動時有還沒 push 的就馬上同步一次；前端顯示「有備份還沒推上去」
 - [x] go test -race、npm check 通過；backup 測試加上「狀態檔不見了也從 git 看出還沒 push」
+
+## 復原 / 重做（Ctrl+Z）
+
+- [x] lib/history.svelte.ts（整份內容的快照）、UndoButtons.svelte；播放畫面、手動逐字對齊、歌詞編輯器共用
+- [x] 播放畫面：移動時間、AI 對時、文字、演唱者、放棄修改、剪頭尾；對齊面板每一句各自記；儲存後清掉
+- 沒做：儲存之後的復原、曲庫的拖曳與刪除、歌詞編輯器裡「調整這句的開始時間」（按套用就直接存檔）

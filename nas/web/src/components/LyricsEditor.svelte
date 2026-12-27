@@ -5,7 +5,9 @@
   import { store } from '../lib/state.svelte'
   import { ui } from '../lib/ui.svelte'
   import { fmtClock, nextSinger, sameText } from '../lib/util'
+  import { History, historyKey } from '../lib/history.svelte'
   import Icon from './Icon.svelte'
+  import UndoButtons from './UndoButtons.svelte'
 
   let props: { id: string } = $props()
   // 一個元件只對應一首歌（App 用 {#key}）：關閉時外面會先把 ui.* 清空，props 也會跟著變空，所以開啟時就記下來
@@ -38,6 +40,11 @@
   let textarea = $state<HTMLTextAreaElement>()
   let audio = $state<HTMLAudioElement>()
   let listenTimer = 0
+
+  // 復原：每一步之前的內容。文字框裡打的字用瀏覽器自己的復原；換編輯方式後重新開始記
+  type Step = { views: Views | null; lines: EditorLine[]; text: string; dirty: boolean; status: string }
+  const history = new History<Step>()
+  let beforeTyping: Step | null = null // 開始打翻譯之前：真的打了字才算一步
 
   let hasLines = $derived(lines.some((l) => l.kind === 'lyric'))
   let pending = $derived(views?.pending_readings ?? [])
@@ -103,8 +110,20 @@
     closePops()
     if (!(await store.attempt(sync))) return
     mode = m
+    history.clear()
     prefs.set('editorMode', m)
     if (m !== 'visual') text = views![m]
+  }
+
+  const snap = (): Step => ({ views, lines: $state.snapshot(lines) as EditorLine[], text, dirty, status })
+
+  function undo(way: 'undo' | 'redo') {
+    const s = history.step(way, snap)
+    if (!s) return
+    closePops()
+    beforeTyping = null
+    ;({ views, text, dirty, status } = s)
+    lines = structuredClone(s.lines)
   }
 
   function markDirty() {
@@ -137,17 +156,20 @@
 
   async function parenFix() {
     const count = views!.paren.length
+    const before = snap()
     const ok = await store.attempt(async () => {
       await sync()
       await convert({ text: views!.text, format: 'file', paren_to_ruby: true })
     })
     if (!ok) return
+    history.record(before)
     markDirty()
     if (mode !== 'visual') text = views![mode]
     store.notify(`已轉換 ${count} 處讀音，記得儲存`)
   }
 
   function cycleSinger(index: number, block: boolean) {
+    history.record(snap())
     const next = nextSinger(lines[index].singer)
     lines[index].singer = next
     for (let j = index + 1; block && j < lines.length && lines[j].kind === 'lyric'; j++) lines[j].singer = next
@@ -166,10 +188,12 @@
     const { line, seg } = ruby
     ruby = null
     if (seg.manual || reading !== (seg.ruby ?? '')) {
+      const before = snap()
       const l = lines[line]
       l.rubies = (l.rubies ?? []).filter((r) => r.end <= seg.start || r.start >= seg.end)
       if (reading) l.rubies.push({ start: seg.start, end: seg.end, reading })
       if (!(await store.attempt(() => convert({ doc: plainDoc() })))) return
+      history.record(before)
       markDirty()
     }
     if (advance) {
@@ -257,6 +281,11 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    const way = ui.song ? null : historyKey(e)
+    if (way) {
+      e.preventDefault()
+      return undo(way)
+    }
     if (e.key !== 'Escape' || ui.song) return
     if (ruby || time) closePops()
     else close()
@@ -377,7 +406,10 @@
                     placeholder="翻譯"
                     spellcheck="false"
                     aria-label="中文翻譯"
+                    onfocus={() => (beforeTyping = snap())}
                     oninput={(e) => {
+                      if (beforeTyping) history.record(beforeTyping)
+                      beforeTyping = null
                       lines[index].translation = (e.currentTarget as HTMLInputElement).value
                       markDirty()
                     }}
@@ -417,6 +449,7 @@
       <div class="hint">{@html SYNTAX[mode]}</div>
       <div class="foot-actions">
         <span class="muted ellipsis">{status}</span>
+        {#if history.canUndo || history.canRedo}<UndoButtons {history} onstep={undo} />{/if}
         <button
           type="button"
           class="btn primary"

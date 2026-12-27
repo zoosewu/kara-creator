@@ -11,8 +11,10 @@
   import { ui, type StudioOpts } from '../lib/ui.svelte'
   import { joinKana, morae, moraTimes, spread, type Beat, type Span } from '../lib/beats'
   import { fmtClock, nextSinger, sameText } from '../lib/util'
-  import AlignPanel from './AlignPanel.svelte'
+  import { History, historyKey } from '../lib/history.svelte'
+  import AlignPanel, { type AlignStep } from './AlignPanel.svelte'
   import Icon from './Icon.svelte'
+  import UndoButtons from './UndoButtons.svelte'
 
   let props: { id: string; opts: StudioOpts } = $props()
   // 一個元件只對應一首歌（App 用 {#key}）：關閉時外面會先把 ui.* 清空，props 也會跟著變空，所以開啟時就記下來
@@ -70,6 +72,10 @@
   })
   let draftCount = $derived(draftLines.size)
   let dirty = $derived(ops.length > 0 || edits.size > 0)
+  // 復原：每一步之前的草稿與剪頭尾；line 是那一步改的句子（-1 = 不是單一句）。儲存或重新讀取後重新開始記
+  type Step = { line: number; ops: TimingOp[]; edits: typeof edits; timing: typeof timing; trim: [number, number]; status: string }
+  const history = new History<Step>()
+  let previewing = $state(false)
   let editingText = $state<number | null>(null)
   let pendingJob = $state<{ id: string; index: number; mode: string; count: number } | null>(null)
   let statusText = $state('')
@@ -107,14 +113,17 @@
   })
 
   /** 設定伴唱帶保留的範圍（都是 0 = 不剪）：馬上存到 NAS，按「更新伴唱帶」重燒。 */
-  async function setTrim(start: number, end: number) {
+  async function setTrim(start: number, end: number, record = true) {
     const r2 = (x: number) => Math.round(x * 100) / 100
+    const before = snap(-1)
     const msg =
       !start && !end ? '不剪頭尾了' : `伴唱帶保留 ${fmtClock(start)} – ${end ? fmtClock(end) : '結尾'}`
-    await store.run(
+    const ok = await store.attempt(
       () => api(`/songs/${enc(id)}`, { method: 'PATCH', body: { trim: { start: r2(start), end: r2(end) } } }),
       `${msg}；按「更新伴唱帶」重燒`,
     )
+    if (ok && record) history.record(before)
+    return ok
   }
 
   let video = $state<HTMLVideoElement>()
@@ -174,6 +183,7 @@
     timing = savedTiming = t.lines
     ops = []
     edits = new Map()
+    history.clear()
     qa = new Map(q.lines.map((c) => [c.index, c]))
   }
 
@@ -527,8 +537,10 @@
   async function shift(i: number, delta: number) {
     delta = Math.round(delta * 1000) / 1000
     if (!timing[i] || Math.abs(delta) < 0.01) return false
+    const before = snap(i)
     const v = await preview([...ops, { line: i, delta }])
     if (!v) return false
+    history.record(before)
     const pushed = v.pushed ?? []
     statusText =
       `第 ${i + 1} 句 ${delta > 0 ? '+' : ''}${delta} 秒` +
@@ -539,11 +551,35 @@
 
   /** 用 NAS 的 dry run 算出套用 next 之後的時間；成功才換成新的草稿。 */
   async function preview(next: TimingOp[]) {
+    previewing = true
     const v = await store.run(() => api<TimingView>(`/songs/${enc(id)}/timing/edits`, { method: 'POST', body: { edits: next, dry_run: true } }))
+    previewing = false
     if (!v) return null
     ops = next
     timing = v.lines
     return v
+  }
+
+  const snap = (line: number): Step => ({ line, ops, edits, timing, trim: [trimStart, trimEnd], status: pendingJob ? '' : statusText })
+
+  /** 復原 / 重做一步，並捲到那一步改的句子。 */
+  async function undo(way: 'undo' | 'redo') {
+    if (previewing || saving) return
+    const s = history.step(way, (target) => snap(target.line))
+    if (!s) return
+    const [start, end] = s.trim
+    ops = s.ops
+    edits = s.edits
+    timing = s.timing
+    lines.forEach((line, k) => {
+      const saved = savedLines[k]
+      const e = edits.get(lyricIdx.indexOf(k))
+      line.text = e?.text ?? saved.text
+      line.singer = e?.singer ?? saved.singer
+    })
+    if (!pendingJob) statusText = s.status
+    if (s.line >= 0) select(s.line)
+    if (start !== trimStart || end !== trimEnd) await setTrim(start, end, false)
   }
 
   async function setNow(i = selected) {
@@ -562,6 +598,7 @@
     const next = new Map(edits)
     if (Object.keys(e).length) next.set(i, e)
     else next.delete(i)
+    history.record(snap(i))
     edits = next
   }
 
@@ -593,6 +630,7 @@
         savedLines = structuredClone($state.snapshot(v.doc.lines))
       }
       edits = new Map()
+      history.clear()
       if (ops.length) {
         const t = await api<TimingView>(`/songs/${enc(id)}/timing/edits`, { method: 'POST', body: { edits: ops } })
         timing = savedTiming = t.lines
@@ -607,6 +645,7 @@
   }
 
   function discard() {
+    history.record(snap(-1))
     lines = structuredClone(savedLines)
     timing = savedTiming
     ops = []
@@ -624,7 +663,7 @@
   // ---- 手動逐字對齊 ----
 
   // 打開期間改過的句子記在 edited；取消時回到打開前的草稿（before）
-  type Aligner = { index: number; mode: Mode; track: Track; before: { ops: TimingOp[]; timing: TimingView['lines']; status: string }; edited: number[] }
+  type Aligner = { index: number; mode: Mode; track: Track; before: { ops: TimingOp[]; timing: TimingView['lines']; status: string }; edited: number[]; steps: Map<number, History<AlignStep>> } // steps：每一句各自的復原紀錄，換到別句再回來還在
   let aligner = $state<Aligner | null>(null)
   let panel = $state<ReturnType<typeof AlignPanel>>()
   let alignBusy = $state(false)
@@ -642,7 +681,7 @@
   function openAlign(i: number) {
     select(i)
     follow = false
-    aligner = { index: i, mode, track, before: { ops: [...ops], timing, status: statusText }, edited: [] }
+    aligner = { index: i, mode, track, before: { ops: [...ops], timing, status: statusText }, edited: [], steps: new Map([[i, new History()]]) }
     setSource('live', vocals ? 'vocals' : 'original', Math.max(0, timing[i].start - 1), true)
   }
 
@@ -660,6 +699,7 @@
     if (alignBusy) return
     alignBusy = true
     if (aligner && (await commitAlign())) {
+      if (!aligner.steps.has(i)) aligner.steps.set(i, new History())
       aligner.index = i
       select(i)
     }
@@ -751,7 +791,10 @@
       return
     }
     const r = await store.run(() => api<RetimeResult>(`/jobs/${enc(p.id)}/result`))
+    statusText = '' // 復原後不要又寫著「處理中」
+    const before = snap(p.index)
     if (!r || !(await preview([...ops, { line: r.line, retime: r }]))) return
+    history.record(before)
     statusText = `${retimeLabel(p)}完成，播放確認看看`
     ensureLive()
     playLine(p.index)
@@ -783,6 +826,11 @@
 
   function onKey(e: KeyboardEvent) {
     if (ui.song || ui.editor) return
+    const way = historyKey(e)
+    if (way) {
+      e.preventDefault()
+      return void (aligner ? panel?.undo(way) : undo(way))
+    }
     if (aligner) {
       if (e.key === 'Escape') return void cancelAlign()
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -1097,7 +1145,7 @@
             class="keys-hint"
             role="img"
             aria-label="快速鍵"
-            title={'快速鍵\n空白　播放 / 暫停\n← →　倒退 / 快轉 2 秒\n↑ ↓　上一句 / 下一句\nEnter　選取的句子這裡開唱\n[ ]　選取的句子 −/+ 0.1 秒（Shift：0.5 秒）'}
+            title={'快速鍵\n空白　播放 / 暫停\n← →　倒退 / 快轉 2 秒\n↑ ↓　上一句 / 下一句\nEnter　選取的句子這裡開唱\n[ ]　選取的句子 −/+ 0.1 秒（Shift：0.5 秒）\nCtrl+Z　復原（Ctrl+Shift+Z 重做）'}
             ><Icon name="keys" size={18} /></span
           >
         </div>
@@ -1108,6 +1156,7 @@
             <AlignPanel
               bind:this={panel}
               line={alignLine(aligner.index)!}
+              history={aligner.steps.get(aligner.index)!}
               prev={alignLine(aligner.index - 1)}
               next={alignLine(aligner.index + 1)}
               audio={[vocals?.audio, vocals?.url].filter((u): u is string => Boolean(u))}
@@ -1271,8 +1320,9 @@
         <div class="now-back">
           {#if away}<button type="button" class="btn small" onclick={() => showPosition('smooth')}>回到目前位置</button>{/if}
         </div>
-        <footer class="studio-foot" class:dirty>
+        <footer class="studio-foot" class:active={dirty || history.canUndo || history.canRedo}>
           <span class="muted ellipsis grow">{dirty ? `${draftCount} 句未儲存${statusText ? `：${statusText}` : ''}` : statusText}</span>
+          {#if history.canUndo || history.canRedo}<UndoButtons {history} disabled={saving || previewing} onstep={undo} />{/if}
           {#if dirty}
             <button type="button" class="btn" disabled={saving} title="還原到上次儲存的狀態" onclick={discard}>放棄修改</button>
             <button type="button" class="btn primary" disabled={saving} title="儲存調整（Ctrl+S）" onclick={() => save()}>儲存</button>

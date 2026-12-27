@@ -122,7 +122,8 @@ input[type=range] { padding: 0; border: none; border-radius: 0; background: none
   background: transparent; color: var(--muted);
   cursor: pointer;
 }
-.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn:disabled { opacity: .35; cursor: default; }
+.icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .btn svg { vertical-align: -2px; margin-right: 4px; }
 .btn.danger-text { border-color: transparent; background: none; color: var(--err); padding-left: 0; }
 .btn.danger-text:hover:not(:disabled) { background: none; text-decoration: underline; }
@@ -926,7 +927,7 @@ ruby.slot rt { color: var(--border); }
   .stage-frame { width: 100%; border-radius: 0; }
   .studio-controls { padding: 4px 4px 4px 8px; gap: 6px; }
   .studio-controls .btn.small { padding: 4px 10px; }
-  .studio-foot:not(.dirty) { display: none; }
+  .studio-foot:not(.active) { display: none; }
   .phone-sheet-backdrop {
     position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-end;
     background: rgba(0, 0, 0, .35); animation: fade .15s ease;
@@ -944,7 +945,7 @@ ruby.slot rt { color: var(--border); }
   .studio-lines { padding: 0 4px 8px; }
   .studio-line { padding: 6px 4px; gap: 4px 6px; }
   .studio-foot { flex-wrap: wrap; padding: 10px 12px; }
-  .studio-foot > .grow { flex-basis: 100%; }
+  .studio-foot > .grow { flex-basis: calc(100% - 90px); } /* 右邊留給復原 / 重做 */
 }
 
 /* 觸控：沒有「滑上去」，要滑過才出現的按鈕一律顯示；按鈕放大好點；拖曳搬移用「勾選 → 移動到…」 */
@@ -1003,4 +1004,6 @@ div.align-neighbor { cursor: default; background: none; }
 .align-wave-state { position: absolute; inset: auto 8px 16px auto; font-size: 12px; color: var(--muted); }
 .align-tap { flex: none; min-height: 56px; font-size: 16px; justify-content: center; touch-action: manipulation; }
 .align-tap kbd { margin-left: 8px; font: 11px var(--font); opacity: .75; }
-.align-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }
+.align-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+.align-foot > .undo-buttons { margin-right: auto; }
+.undo-buttons { display: inline-flex; flex: none; }

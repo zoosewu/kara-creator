@@ -34,6 +34,9 @@
       ctx.close()
     }
   }
+
+  /** 一步之前的樣子：字的切法與時間、敲到第幾個字。 */
+  export type AlignStep = { words: Beat[]; next: number }
 </script>
 
 <script lang="ts">
@@ -41,11 +44,15 @@
   // 前後一句只顯示、不能拉。一個詞想分開設定時可以切開（切開後每一段就是一個「字」）。沒在敲拍子時循環播放這句的前後一秒。只改這裡的複本，換句或儲存時才交給播放畫面。
   import { onMount, untrack } from 'svelte'
   import { cellsOf, kanaSpans, piecesOf, toggleCut, type Beat, type Span } from '../lib/beats'
+  import type { History } from '../lib/history.svelte'
   import Icon from './Icon.svelte'
+  import UndoButtons from './UndoButtons.svelte'
 
   type Line = { index: number; text: string; words: Beat[]; rubies: Span[]; editable: boolean }
   let props: {
     line: Line
+    /** 這一句的復原紀錄（換到別句再回來還在） */
+    history: History<AlignStep>
     prev?: Line
     next?: Line
     /** 人聲的網址（依序試到能解碼的為止） */
@@ -127,8 +134,26 @@
   })
 
   function toggle(at: number) {
+    props.history.record(step(0))
     next = 0
     words = toggleCut($state.snapshot(words), text, rubies, at)
+  }
+
+  // ---- 復原 ----
+  const step = (at = next): AlignStep => ({ words: $state.snapshot(words), next: at })
+
+  export function undo(way: 'undo' | 'redo') {
+    if (drag || props.busy) return
+    const was = next
+    const s = props.history.step(way, () => step())
+    if (!s) return
+    words = s.words.map((w) => ({ ...w }))
+    next = s.next
+    view = frame()
+    // 敲錯退回來：從那個字前面一點重播，接著再敲
+    if (next > n) return
+    if (was || next) seek(Math.max(0, words[Math.max(0, next - 1)].start - 1.5))
+    else if (props.time() >= loopTo()) seek(loopFrom())
   }
 
   // ---- 敲拍子 ----
@@ -150,6 +175,7 @@
     cutting = false
     if (props.paused) return props.play() // 暫停時按是開始播，不記時間
     if (next > n) return
+    props.history.record(step())
     const k = next
     let t = r3(props.time())
     if (k < n) {
@@ -264,6 +290,7 @@
     if (drag.kind === 'seek') return seek(tOf(e.offsetX))
     const dx = e.offsetX - drag.x
     if (!drag.moved && Math.abs(dx) < 3) return
+    if (!drag.moved) props.history.record(step(0))
     drag.moved = true
     const t = [...drag.from]
     if (drag.kind === 'move') {
@@ -424,6 +451,7 @@
     <kbd class="desk-only">空白鍵</kbd>
   </button>
   <div class="align-foot">
+    <UndoButtons history={props.history} disabled={props.busy} onstep={undo} />
     <button type="button" class="btn" disabled={props.busy} onclick={props.oncancel}>取消</button>
     <button type="button" class="btn primary" disabled={props.busy || !(changed || props.edited)} onclick={props.onsave}>儲存</button>
   </div>
