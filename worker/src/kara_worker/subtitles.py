@@ -352,23 +352,40 @@ def _karaoke(words: list[dict], t0: float) -> str:
     return "".join(parts)
 
 
+_LATIN = re.compile(r"[A-Za-z']")
+
+
 def _split_long(line: dict, fs: int, avail: int, measure: _Measure) -> list[dict]:
     """放不下就在最適合的斷點拆開，遞迴直到每段都放得下（或只剩一個詞）。"""
     words = line["words"]
     if len(words) < 2 or measure.width(line["text"].strip(), fs) <= avail:
         return [line]
-    i = _best_split(words, fs, avail, measure)
+    i = _best_split(line, fs, avail, measure)
+    if i is None:
+        return [line]
     return (_split_long(_part(line, 0, i), fs, avail, measure)
             + _split_long(_part(line, i, len(words)), fs, avail, measure))
 
 
-def _best_split(words: list[dict], fs: int, avail: int, measure: _Measure) -> int:
+def _inside_word(line: dict, i: int) -> bool:
+    """第 i 段前面是不是詞的中間：手動對齊可以把一個詞切成好幾段，換行不能斷在那裡（同一段讀音斷開會掉假名）。"""
+    words = line["words"]
+    if _LATIN.match(words[i - 1]["text"][-1:]) and _LATIN.match(words[i]["text"]):
+        return True
+    pos = sum(len(w["text"]) for w in words[:i])
+    return any(s < pos < e for s, e, r in line.get("rubies") or [] if r)
+
+
+def _best_split(line: dict, fs: int, avail: int, measure: _Measure) -> int | None:
+    words = line["words"]
     widths = [measure.width(w["text"], fs) for w in words]
     total = sum(widths) or 1.0
-    best, best_score = 1, float("inf")
+    best, best_score = None, float("inf")
     left = 0.0
     for i in range(1, len(words)):
         left += widths[i - 1]
+        if _inside_word(line, i):
+            continue
         right = total - left
         if not "".join(w["text"] for w in words[:i]).strip() or not "".join(w["text"] for w in words[i:]).strip():
             continue  # 不要切出只有空白的一半

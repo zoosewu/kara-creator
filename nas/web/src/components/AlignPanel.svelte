@@ -38,7 +38,7 @@
 
 <script lang="ts">
   // 手動對齊（AI 對不上的時候）：邊聽邊敲每個字的開唱點（敲拍子），或在波形上拉這一句的範圍與字的界線；
-  // 前後一句只顯示、不能拉。沒在敲拍子時循環播放這句的前後一秒。只改這裡的複本，換句或儲存時才交給播放畫面。
+  // 前後一句只顯示、不能拉。一個詞想分開設定時可以切開（切開後每一段就是一個「字」）。沒在敲拍子時循環播放這句的前後一秒。只改這裡的複本，換句或儲存時才交給播放畫面。
   import { onMount, untrack } from 'svelte'
   import Icon from './Icon.svelte'
 
@@ -66,12 +66,14 @@
   } = $props()
 
   const original = untrack(() => props.line.words.map((w) => ({ ...w })))
-  const n = original.length
   let words = $state(original.map((w) => ({ ...w })))
-  let changed = $derived(words.some((w, i) => w.start !== original[i].start || w.end !== original[i].end))
+  let n = $derived(words.length)
+  let changed = $derived(
+    n !== original.length || words.some((w, i) => w.text !== original[i].text || w.start !== original[i].start || w.end !== original[i].end),
+  )
 
   /** 改過的話回傳逐字時間。 */
-  export const result = () => (changed ? words.map((w) => ({ start: w.start, end: w.end })) : null)
+  export const result = () => (changed ? words.map((w) => ({ text: w.text, start: w.start, end: w.end })) : null)
 
   const r3 = (x: number) => Math.round(x * 1000) / 1000
   const MIN = 0.08 // 被推擠的字至少留這麼長
@@ -97,6 +99,32 @@
   const xOf = (t: number) => (t - view.from) * pps
   const tOf = (x: number) => Math.min(view.to, Math.max(view.from, view.from + x / pps))
 
+  // ---- 切開 / 合併 ----
+  let cutting = $state(false)
+  // 以空白分組的字元（空白的地方本來就是分開的）；k、i 是第幾段的第幾個字元，i 是 0 表示前面已經切開
+  let groups = $derived.by(() => {
+    const out: { c: string; k: number; i: number }[][] = [[]]
+    words.forEach((w, k) => Array.from(w.text).forEach((c, i) => (c.trim() ? out.at(-1)!.push({ c, k, i }) : out.push([]))))
+    return out.filter((g) => g.length)
+  })
+  // 國語一個字就是一段，沒有東西可以切
+  let cuttable = $derived(words.some((w) => Array.from(w.text.trim()).length > 1) || /[^\p{Script=Han}\s]{2}/u.test(props.line.text))
+
+  /** 第 k 段在第 i 個字元前面切開（時間依字元數分）；i 是 0 就和前一段合併。 */
+  function toggleCut(k: number, i: number) {
+    next = 0
+    const w = words[k]
+    if (i === 0) {
+      const a = words[k - 1]
+      words.splice(k - 1, 2, { text: a.text + w.text, start: a.start, end: w.end })
+      return
+    }
+    const cs = Array.from(w.text)
+    const sung = (list: string[]) => list.filter((c) => c.trim()).length
+    const at = r3(w.start + ((w.end - w.start) * sung(cs.slice(0, i))) / sung(cs))
+    words.splice(k, 1, { text: cs.slice(0, i).join(''), start: w.start, end: at }, { text: cs.slice(i).join(''), start: at, end: w.end })
+  }
+
   // ---- 敲拍子 ----
   let next = $state(0) // 下一次按下是第幾個字開唱；n = 整句唱完；n + 1 = 敲完了
   let tapping = $derived(next > 0 && next <= n) // 敲到一半不循環
@@ -113,6 +141,7 @@
   }
 
   export function tap() {
+    cutting = false
     if (props.paused) return props.play() // 暫停時按是開始播，不記時間
     if (next > n) return
     const k = next
@@ -331,11 +360,30 @@
     {@render neighbor(props.prev)}
     <div class="align-current">
       <span class="line-no">{props.line.index + 1}</span>
-      <span class="align-words">
-        {#each words as w, k}
-          <button type="button" class:next={tapping && k === next} title="從這個字重敲" style="--p:{fill(w)}%" onclick={() => from(k)}>{w.text.trim() || '␣'}</button>
-        {/each}
-      </span>
+      {#if cutting}
+        <span class="align-chars">
+          {#each groups as g}
+            <span>
+              {#each g as { c, k, i }, j}
+                {#if j}
+                  <button type="button" class:on={i === 0} title={i ? '切開' : '合併'} aria-label={i ? '切開' : '合併'} onclick={() => toggleCut(k, i)}></button>
+                {/if}<span>{c}</span>
+              {/each}
+            </span>
+          {/each}
+        </span>
+      {:else}
+        <span class="align-words">
+          {#each words as w, k}
+            <button type="button" class:next={tapping && k === next} title="從這個字重敲" style="--p:{fill(w)}%" onclick={() => from(k)}>{w.text.trim() || '␣'}</button>
+          {/each}
+        </span>
+      {/if}
+      {#if cuttable}
+        <button type="button" class="btn small" class:on={cutting} aria-pressed={cutting} title="把一個詞切成幾段分開設定；點字中間的線切開或合併" onclick={() => (cutting = !cutting)}
+          ><Icon name="cut" />切開</button
+        >
+      {/if}
     </div>
     {@render neighbor(props.next)}
   </div>

@@ -235,3 +235,22 @@ def test_bitrate_cap():
     args = tasks.encoder_args("h264_nvenc", 2_700_000)
     assert args[args.index("-maxrate") + 1] == "2700000" and args[args.index("-bufsize") + 1] == "5400000"
     assert tasks.encoder_args("不認得", 1) is None
+
+
+def test_long_line_never_breaks_inside_a_cut_word():
+    """手動對齊把詞切開之後，太長的句子換行時還是整個詞一起。"""
+    class Measure:
+        def width(self, text, size):
+            return len(text)
+
+    def line(parts, rubies=()):
+        words = [{"text": t, "start": float(i), "end": i + 1.0} for i, t in enumerate(parts)]
+        return {"text": "".join(parts), "start": 0.0, "end": float(len(parts)), "words": words, "rubies": list(rubies)}
+
+    def texts(ln, avail):
+        return [p["text"] for p in subtitles._split_long(ln, 1, avail, Measure())]
+
+    assert texts(line(["a ", "wonder", "ful", "ly"]), 8) == ["a", "wonderfully"]
+    assert texts(line(["wonder", "ful"]), 5) == ["wonderful"]
+    parts = subtitles._split_long(line(["あ", "運", "命", "の"], [(1, 3, "うんめい")]), 1, 3, Measure())
+    assert [(p["text"], p["rubies"]) for p in parts] == [("あ", []), ("運命の", [(0, 2, "うんめい")])]

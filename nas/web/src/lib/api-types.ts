@@ -1412,6 +1412,8 @@ export interface components {
              * @description 開始（秒）
              */
             start: number;
+            /** @description 這一段的文字；可以把一個詞切成好幾段，但整句接起來要和原本相同 */
+            text: string;
         };
         Status: {
             approval: string;
@@ -1498,7 +1500,7 @@ export interface components {
              * @description 新的開始時間（秒）；和 delta 擇一
              */
             start?: number;
-            /** @description 手動逐字對齊：這句每個字的時間（字數要相同）；有給就不看 delta、start */
+            /** @description 手動逐字對齊：這句每一段文字的時間（詞可以切開，整句文字要相同）；有給就不看 delta、start */
             words?: components["schemas"]["Span"][];
         };
         TimingEdits: {

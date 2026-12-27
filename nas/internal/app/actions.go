@@ -307,7 +307,7 @@ type TimingEdit struct {
 	Start     *float64             `json:"start,omitempty" doc:"新的開始時間（秒）；和 delta 擇一"`
 	Following bool                 `json:"following,omitempty" doc:"之後的句子一起移"`
 	Retime    *timing.RetimeResult `json:"retime,omitempty" doc:"AI 重對的結果（GET /jobs/{id}/result）；有給就不看 delta、start"`
-	Words     []timing.Span        `json:"words,omitempty" maxItems:"1000" doc:"手動逐字對齊：這句每個字的時間（字數要相同）；有給就不看 delta、start"`
+	Words     []timing.Span        `json:"words,omitempty" maxItems:"1000" doc:"手動逐字對齊：這句每一段文字的時間（詞可以切開，整句文字要相同）；有給就不看 delta、start"`
 }
 
 // TimingEdits 是依序套用的一串調整。

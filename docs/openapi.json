@@ -1868,9 +1868,15 @@
             "format": "double",
             "minimum": 0,
             "type": "number"
+          },
+          "text": {
+            "description": "這一段的文字；可以把一個詞切成好幾段，但整句接起來要和原本相同",
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [
+          "text",
           "start",
           "end"
         ],
@@ -2099,7 +2105,7 @@
             "type": "number"
           },
           "words": {
-            "description": "手動逐字對齊：這句每個字的時間（字數要相同）；有給就不看 delta、start",
+            "description": "手動逐字對齊：這句每一段文字的時間（詞可以切開，整句文字要相同）；有給就不看 delta、start",
             "items": {
               "$ref": "#/components/schemas/Span"
             },

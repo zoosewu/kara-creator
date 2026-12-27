@@ -198,30 +198,34 @@ func (a *Alignment) Shift(line int, delta float64, following bool, now string) (
 	return pushed, nil
 }
 
-// Span 是手動對齊時一個字的時間。
+// Span 是手動對齊時一個字（或詞切開後的一段）的時間。
 type Span struct {
+	Text  string  `json:"text" minLength:"1" doc:"這一段的文字；可以把一個詞切成好幾段，但整句接起來要和原本相同"`
 	Start float64 `json:"start" minimum:"0" doc:"開始（秒）"`
 	End   float64 `json:"end" minimum:"0" doc:"結束（秒）"`
 }
 
-// SetWords 把第 line 句的逐字時間換成手動對齊的結果（字不變），回傳一起被推動的句子。
+// SetWords 把第 line 句的逐字時間換成手動對齊的結果（整句文字不變，怎麼切成一段一段由使用者決定），回傳一起被推動的句子。
 // 使用者給的時間照用，讓位的是前後句：前面的同 Shift（不夠長就往前推、唱不完的壓縮）；
 // 後面的開頭被蓋到時從前面壓縮，剩下的長度不夠才整句往後推。出錯時 a 不會被修改。
 func (a *Alignment) SetWords(line int, spans []Span, now string) ([]int, error) {
 	if line < 0 || line >= len(a.Lines) {
 		return nil, invalid("沒有這一句")
 	}
-	if len(spans) != len(a.Lines[line].Words) || len(spans) == 0 {
-		return nil, invalid("字數和這句對不上，請關掉重開再試")
-	}
-	words := append([]wp.Word(nil), a.Lines[line].Words...)
+	words := make([]wp.Word, len(spans))
 	last := 0.0
 	for i, s := range spans {
 		start, end := round3(s.Start), round3(s.End)
 		if !(start >= last && end >= start && end < math.MaxFloat32) {
 			return nil, invalid("第 %d 個字的時間順序不對", i+1)
 		}
-		words[i].Start, words[i].End, last = start, end, end
+		if s.Text == "" {
+			return nil, invalid("第 %d 個字是空的", i+1)
+		}
+		words[i], last = wp.Word{Text: s.Text, Start: start, End: end}, end
+	}
+	if len(words) == 0 || LineText(wp.Line{Words: words}) != LineText(a.Lines[line]) {
+		return nil, invalid("文字和這句對不上，請關掉重開再試")
 	}
 	start, end := words[0].Start, words[len(words)-1].End
 	if end-start < MinLine-0.0005 {

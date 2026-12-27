@@ -50,7 +50,7 @@
   let textChanged = $state(false)
   // 還沒儲存的調整（按「儲存」才送出，避免誤觸）：時間的調整（移動、AI 重對的結果）依序記在 ops，
   // NAS 用 dry run 算出預覽（連鎖推動和存檔時相同）；文字、演唱者記在 edits。saved* 是 NAS 上目前的內容，復原時用
-  type TimingOp = { line: number; delta?: number; retime?: RetimeResult; words?: { start: number; end: number }[] }
+  type TimingOp = { line: number; delta?: number; retime?: RetimeResult; words?: { text: string; start: number; end: number }[] }
   let ops = $state<TimingOp[]>([])
   let edits = $state(new Map<number, { text?: string; singer?: string }>())
   let savedLines: EditorLine[] = []
@@ -63,7 +63,7 @@
       const s = savedTiming[i]
       const moved = (a: { start: number; end: number }, b?: { start: number; end: number }) =>
         !b || Math.abs(a.start - b.start) > 0.0005 || Math.abs(a.end - b.end) > 0.0005
-      if (moved(t, s) || t.words.some((w, k) => moved(w, s.words[k]))) out.add(i)
+      if (moved(t, s) || t.words.length !== s.words.length || t.words.some((w, k) => moved(w, s.words[k]))) out.add(i)
     })
     return out
   })
