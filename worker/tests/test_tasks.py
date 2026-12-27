@@ -254,3 +254,30 @@ def test_long_line_never_breaks_inside_a_cut_word():
     assert texts(line(["wonder", "ful"]), 5) == ["wonderful"]
     parts = subtitles._split_long(line(["あ", "運", "命", "の"], [(1, 3, "うんめい")]), 1, 3, Measure())
     assert [(p["text"], p["rubies"]) for p in parts] == [("あ", []), ("運命の", [(0, 2, "うんめい")])]
+
+
+def test_kana_beats():
+    """手動對齊把漢字照假名切開：每一拍照自己的時間變色，漢字從頭唱到尾，字不會重複或消失。"""
+    words = [{"text": "心", "kana": "こ", "start": 1.0, "end": 1.5}, {"text": "", "kana": "ころ", "start": 1.5, "end": 3.5},
+             {"text": "の", "start": 3.5, "end": 4.0}]
+    joined = subtitles.join_kana(words)
+    assert [(w["text"], w["start"], w["end"]) for w in joined] == [("心", 1.0, 3.5), ("の", 3.5, 4.0)]
+    assert subtitles._karaoke(joined, 1.0) == r"{\kf250}心{\kf50}の"
+    assert subtitles._kana_times(joined, 0, 1, "こころ") == [(1.0, 1.5), (1.5, 2.5), (2.5, 3.5)]
+    assert subtitles._kana_times(joined, 0, 1, "しん") is None   # 讀音後來改了：回到平均分
+    # 兩個字三拍：漢字的分界照讀音唱到一半的時候
+    ashita = subtitles.join_kana([{"text": "明日", "kana": "あ", "start": 0.0, "end": 1.0},
+                                  {"text": "", "kana": "し", "start": 1.0, "end": 3.0}, {"text": "", "kana": "た", "start": 3.0, "end": 4.0}])
+    assert subtitles._karaoke(ashita, 0.0) == r"{\kf200}明{\kf200}日"
+
+
+@pytest.mark.skipif(not NOTO.exists(), reason="沒有 Noto Sans CJK")
+def test_kana_beats_in_ass():
+    params = {"language": "ja", "texts": ["心の"], "rubies": [[{"start": 0, "end": 1, "reading": "こころ"}]], "scale": 1.0,
+              "lines": [{"text": "心の", "start": 5.0, "end": 8.0, "words": [
+                  {"text": "心", "kana": "こ", "start": 5.0, "end": 5.5}, {"text": "", "kana": "ころ", "start": 5.5, "end": 7.5},
+                  {"text": "の", "start": 7.5, "end": 8.0}]}],
+              "font": {"sha256": "x", "family": "Noto Sans CJK JP", "index": 0}}
+    text = tasks.build_ass(params, (1920, 1080), NOTO)
+    ruby = [ln.rsplit("}", 2)[1:] for ln in text.splitlines() if ",Ruby," in ln and ln.startswith("Dialogue")]
+    assert [(r[0], r[1]) for r in ruby] == [(r"{\kf50", "こ"), (r"{\kf100", "こ"), (r"{\kf100", "ろ")]

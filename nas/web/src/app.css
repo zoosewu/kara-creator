@@ -981,10 +981,13 @@ ruby.slot rt { color: var(--border); }
 div.align-neighbor { cursor: default; background: none; }
 .align-current { grid-template-columns: 24px minmax(0, 1fr) auto; }
 .align-current .btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.align-chars, .align-chars > span { display: flex; flex-wrap: wrap; gap: 4px 28px; font: 20px/1.4 var(--lyric-font); }
-.align-chars > span { column-gap: 0; }
-.align-chars span > span { padding: 5px 0; }
-.align-chars button { position: relative; width: 18px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.align-chars { display: flex; flex-wrap: wrap; gap: 4px 28px; font: 20px/1.4 var(--lyric-font); }
+.align-group { display: flex; flex-wrap: wrap; row-gap: 4px; }
+.align-part { display: flex; flex-direction: column; align-items: center; }
+.align-part > span { display: flex; }
+.align-part > span > span { padding: 5px 0; }
+.align-part small { font-size: 13px; line-height: 1; color: var(--muted); }
+.align-chars button { position: relative; width: 18px; height: 38px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 .align-chars button::after { content: ''; position: absolute; inset: 4px auto 4px 50%; border-left: 2px dashed var(--border); transform: translateX(-50%); }
 .align-chars button.on::after { border-left: 2px solid var(--accent); }
 .align-chars button:hover::after { border-color: var(--accent); }

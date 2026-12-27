@@ -21,7 +21,7 @@ import statistics
 from collections.abc import Callable
 from pathlib import Path
 
-from . import align, reading
+from . import align, reading, subtitles
 
 _WRONG = 1.5       # 與聽寫差這麼多秒以上：可能不準
 _AGREE = 1.0       # 與聽寫差這麼多秒以內：視為吻合（聽寫本身在長音附近約有 ±1 秒誤差）
@@ -61,6 +61,7 @@ def check(lines: list[dict], texts: list[str], rubies: list, vocals: Path, langu
 
     checks = []
     for i, line in enumerate(lines):
+        line = {**line, "words": subtitles.join_kana(line["words"])}
         text = texts[i] if i < len(texts) else line["text"]
         ruby = rubies[i] if rubies and i < len(rubies) else ()
         ours, word_of, per_word = _lyric_tokens(line["words"], text, ruby, language)

@@ -200,7 +200,8 @@ func (a *Alignment) Shift(line int, delta float64, following bool, now string) (
 
 // Span 是手動對齊時一個字（或詞切開後的一段）的時間。
 type Span struct {
-	Text  string  `json:"text" minLength:"1" doc:"這一段的文字；可以把一個詞切成好幾段，但整句接起來要和原本相同"`
+	Text  string  `json:"text" doc:"這一段的文字；可以把一個詞切成好幾段，但整句接起來要和原本相同"`
+	Kana  string  `json:"kana,omitempty" maxLength:"100" doc:"照假名切開的詞：這一段唱的假名；第一段帶著整個詞的 text，後面幾段的 text 是空的"`
 	Start float64 `json:"start" minimum:"0" doc:"開始（秒）"`
 	End   float64 `json:"end" minimum:"0" doc:"結束（秒）"`
 }
@@ -219,10 +220,10 @@ func (a *Alignment) SetWords(line int, spans []Span, now string) ([]int, error) 
 		if !(start >= last && end >= start && end < math.MaxFloat32) {
 			return nil, invalid("第 %d 個字的時間順序不對", i+1)
 		}
-		if s.Text == "" {
+		if s.Text == "" && (s.Kana == "" || i == 0 || spans[i-1].Kana == "") {
 			return nil, invalid("第 %d 個字是空的", i+1)
 		}
-		words[i], last = wp.Word{Text: s.Text, Start: start, End: end}, end
+		words[i], last = wp.Word{Text: s.Text, Kana: s.Kana, Start: start, End: end}, end
 	}
 	if len(words) == 0 || LineText(wp.Line{Words: words}) != LineText(a.Lines[line]) {
 		return nil, invalid("文字和這句對不上，請關掉重開再試")

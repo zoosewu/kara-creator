@@ -1407,6 +1407,8 @@ export interface components {
              * @description 結束（秒）
              */
             end: number;
+            /** @description 照假名切開的詞：這一段唱的假名；第一段帶著整個詞的 text，後面幾段的 text 是空的 */
+            kana?: string;
             /**
              * Format: double
              * @description 開始（秒）
@@ -1622,6 +1624,8 @@ export interface components {
         Word: {
             /** Format: double */
             end: number;
+            /** @description 照假名切開的詞（手動對齊）：這一段唱的是哪幾個假名；第一段帶著整個詞的 text，後面幾段的 text 是空的 */
+            kana?: string;
             /** Format: double */
             start: number;
             text: string;

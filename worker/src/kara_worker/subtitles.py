@@ -120,6 +120,7 @@ def build(lines: list[dict], width: int, height: int, style: Style, *, font_file
     if not style.furigana:
         lines = [{k: v for k, v in ln.items() if k != "rubies"} for ln in lines]
     # 翻譯以「原本的一句」為單位（長句被拆成兩行也只顯示一次），所以在拆句之前記下來。
+    lines = [{**ln, "words": join_kana(ln["words"])} if ln.get("words") else ln for ln in lines]
     originals = [(ln, tr) for ln, tr in zip(lines, translations or [], strict=False) if ln.get("words")]
     lines = [part for ln in lines if ln.get("words") for part in _split_long(ln, fs, avail, measure)]
 
@@ -251,8 +252,9 @@ def _rubies(line: dict, left: float, y: int, size: int, style: Style, measure: _
                 centers = [c + push for c in centers]
         prev_right = centers[-1] + widths[-1] / 2
         n = len(units)
+        sung = _kana_times(line["words"], s, e, reading)   # 手動對齊時照假名切開過：每一拍有自己的時間
         for k, unit in enumerate(units):
-            a, b = _time_at(times, s, e, k / n), _time_at(times, s, e, (k + 1) / n)
+            a, b = sung[k] if sung else (_time_at(times, s, e, k / n), _time_at(times, s, e, (k + 1) / n))
             wait = max(0, round((a - t0) * 100))
             dur = max(1, round((b - a) * 100))
             out.append("{" + f"\\an2\\pos({centers[k]:.0f},{ruby_bottom})\\fs{fs}{tint}\\fad(120,120)" + "}"
@@ -287,9 +289,49 @@ def _char_times(words: list[dict]) -> list[tuple[float, float]]:
     times = []
     for w in words:
         n = len(w["text"])
+        if w.get("kana"):
+            beats = _mora_times(w["kana"])
+            times += [(_time_at(beats, 0, len(beats), k / n), _time_at(beats, 0, len(beats), (k + 1) / n)) for k in range(n)]
+            continue
         span = w["end"] - w["start"]
         times += [(w["start"] + span * k / n, w["start"] + span * (k + 1) / n) for k in range(n)]
     return times
+
+
+def join_kana(words: list[dict]) -> list[dict]:
+    """把照假名切開的幾段合回一個詞，原本的幾段放在 kana。
+
+    手動對齊可以把有讀音的漢字一拍一拍切：第一段帶著整個詞的 text，後面幾段的 text 是空的，
+    各自的 kana 是哪幾拍（心 → 心/こ、空/こ、空/ろ）。前端的 lib/beats.ts 用同樣的規則。"""
+    out: list[dict] = []
+    for w in words:
+        if not w["text"] and w.get("kana") and out and out[-1].get("kana"):
+            out[-1]["kana"].append(w)
+            out[-1]["end"] = w["end"]
+        else:
+            out.append({**w, "kana": [w]} if w.get("kana") else w)
+    return out
+
+
+def _mora_times(kana: list[dict]) -> list[tuple[float, float]]:
+    """每一拍的時間（一段裡有好幾拍的平均分）。"""
+    times = []
+    for b in kana:
+        n = len(_morae(b["kana"]))
+        span = b["end"] - b["start"]
+        times += [(b["start"] + span * k / n, b["start"] + span * (k + 1) / n) for k in range(n)]
+    return times
+
+
+def _kana_times(words: list[dict], s: int, e: int, reading: str) -> list[tuple[float, float]] | None:
+    """text[s:e] 這段讀音照假名切開過的話，每一拍的時間；讀音後來改了（對不上）就不用。"""
+    pos = 0
+    for w in words:
+        end = pos + len(w["text"])
+        if pos <= s and e <= end and w.get("kana") and "".join(b["kana"] for b in w["kana"]) == reading:
+            return _mora_times(w["kana"])
+        pos = end
+    return None
 
 
 TITLE_MIN = 2.0      # 放在空檔時至少顯示幾秒
@@ -341,7 +383,13 @@ def _karaoke(words: list[dict], t0: float) -> str:
     """以事件開始時間 t0 為基準，組出 {\\k..}{\\kf..}字 的序列（單位：百分之一秒）。"""
     parts = []
     cursor = 0
+    pieces = []
     for w in words:
+        if w.get("kana") and len(w["text"]) > 1:   # 照假名切開的詞：每個字照它的讀音唱到哪來變色
+            pieces += [{"text": c, "start": a, "end": b} for c, (a, b) in zip(w["text"], _char_times([w]), strict=True)]
+        else:
+            pieces.append(w)
+    for w in pieces:
         start = max(round((w["start"] - t0) * 100), cursor)
         end = round((w["end"] - t0) * 100)
         if start > cursor:

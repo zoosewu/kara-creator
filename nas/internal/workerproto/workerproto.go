@@ -154,6 +154,7 @@ type Ruby struct {
 // Word 是對時結果的一個變色單位。
 type Word struct {
 	Text  string  `json:"text"`
+	Kana  string  `json:"kana,omitempty" doc:"照假名切開的詞（手動對齊）：這一段唱的是哪幾個假名；第一段帶著整個詞的 text，後面幾段的 text 是空的"`
 	Start float64 `json:"start"`
 	End   float64 `json:"end"`
 }

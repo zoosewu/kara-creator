@@ -9,6 +9,7 @@
   import { prefs } from '../lib/prefs.svelte'
   import { store } from '../lib/state.svelte'
   import { ui, type StudioOpts } from '../lib/ui.svelte'
+  import { joinKana, morae, moraTimes, spread, type Beat, type Span } from '../lib/beats'
   import { fmtClock, nextSinger, sameText } from '../lib/util'
   import AlignPanel from './AlignPanel.svelte'
   import Icon from './Icon.svelte'
@@ -50,7 +51,7 @@
   let textChanged = $state(false)
   // 還沒儲存的調整（按「儲存」才送出，避免誤觸）：時間的調整（移動、AI 重對的結果）依序記在 ops，
   // NAS 用 dry run 算出預覽（連鎖推動和存檔時相同）；文字、演唱者記在 edits。saved* 是 NAS 上目前的內容，復原時用
-  type TimingOp = { line: number; delta?: number; retime?: RetimeResult; words?: { text: string; start: number; end: number }[] }
+  type TimingOp = { line: number; delta?: number; retime?: RetimeResult; words?: Beat[] }
   let ops = $state<TimingOp[]>([])
   let edits = $state(new Map<number, { text?: string; singer?: string }>())
   let savedLines: EditorLine[] = []
@@ -440,11 +441,11 @@
   }
 
   /** 把逐字時間攤到歌詞的每個字元上；對不上時回傳 null（改用不加假名的顯示）。 */
-  function charTimes(text: string, words: { text: string; start: number; end: number }[]) {
+  function charTimes(text: string, words: ReturnType<typeof joinKana>) {
     const timed: { c: string; s: number; e: number }[] = []
     for (const w of words) {
       const chars = Array.from(w.text).filter((c) => c.trim())
-      chars.forEach((c, k) => timed.push({ c, s: w.start + (w.end - w.start) * (k / chars.length), e: w.start + (w.end - w.start) * ((k + 1) / chars.length) }))
+      spread(w, chars.length).forEach((t, k) => timed.push({ c: chars[k], ...t }))
     }
     const out: { s: number; e: number }[] = []
     let j = 0
@@ -462,15 +463,15 @@
     return j === timed.length ? out : null
   }
 
-  const SMALL_KANA = new Set('ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ')
-
-  /** 讀音切成一拍一拍（拗音的小假名跟著前一個字），每拍依位置對到底下的字取時間來填色；和燒進影片的字幕相同。 */
-  function rubyParts(reading: string, chars: { s: number; e: number }[], start: number, end: number) {
-    const units: string[] = []
-    for (const c of Array.from(reading)) {
-      if (SMALL_KANA.has(c) && units.length) units[units.length - 1] += c
-      else units.push(c)
+  /** 讀音切成一拍一拍來填色：手動照假名切開過的用各拍的時間，否則依位置對到底下的字取時間；和燒進影片的字幕相同。 */
+  function rubyParts(reading: string, words: ReturnType<typeof joinKana>, chars: { s: number; e: number }[], start: number, end: number) {
+    let from = 0
+    for (const w of words) {
+      const to = from + Array.from(w.text).length
+      if (w.kana && from <= start && end <= to && w.kana.map((b) => b.kana).join('') === reading) return moraTimes(w.kana)
+      from = to
     }
+    const units = morae(reading)
     const at = (f: number) => {
       const pos = start + f * (end - start)
       const k = Math.min(Math.floor(pos), end - 1)
@@ -482,7 +483,7 @@
   function subOf(i: number) {
     const t = timing[i]
     const line = lines[lyricIdx[i]]
-    const words = t.words.length ? t.words : [{ text: t.text, start: t.start, end: t.end }]
+    const words = joinKana(t.words.length ? t.words : [{ text: t.text, start: t.start, end: t.end }])
     const ruby = language === 'ja' && line?.segments?.some((s) => s.ruby) && !timeOf(i)?.mismatch
     const chars = ruby ? charTimes(line.text, words) : null
     return { line, words, chars, text: Array.from(line?.text ?? '') }
@@ -631,7 +632,10 @@
 
   const alignLine = (i: number) => {
     const t = timeOf(i)
-    return t ? { index: i, text: lines[lyricIdx[i]]?.text ?? t.text, words: t.words, editable: !t.mismatch && t.words.length > 0 } : undefined
+    if (!t) return undefined
+    const line = lines[lyricIdx[i]]
+    const rubies: Span[] = language === 'ja' && !t.mismatch ? (line.segments ?? []).flatMap((s) => (s.ruby ? [{ start: s.start, end: s.end, ruby: s.ruby }] : [])) : []
+    return { index: i, text: line?.text ?? t.text, words: t.words, rubies, editable: !t.mismatch && t.words.length > 0 }
   }
 
   /** 打開手動對齊：改聽人聲比較好抓開唱的點。 */
@@ -849,7 +853,7 @@
             {#if seg.ruby}
               <span class="rb"
                 ><span class="rb-text"
-                  >{#each rubyParts(seg.ruby, s.chars, seg.start, seg.end) as r}<span class="w" data-s={r.s} data-e={r.e}>{r.text}</span>{/each}</span
+                  >{#each rubyParts(seg.ruby, s.words, s.chars, seg.start, seg.end) as r}<span class="w" data-s={r.s} data-e={r.e}>{r.text}</span>{/each}</span
                 ><span class="rb-base"
                   >{#each s.text.slice(seg.start, seg.end) as ch, k}<span class="w" data-s={s.chars[seg.start + k].s} data-e={s.chars[seg.start + k].e}>{ch}</span>{/each}</span
                 ></span

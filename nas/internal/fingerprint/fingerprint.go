@@ -80,6 +80,9 @@ func Alignment(lines []workerproto.Line) string {
 		fmt.Fprintf(&sb, "%d\x1f%d", Ms(ln.Start), Ms(ln.End))
 		for _, w := range ln.Words {
 			fmt.Fprintf(&sb, "\x1d%s\x1f%d\x1f%d", w.Text, Ms(w.Start), Ms(w.End))
+			if w.Kana != "" {
+				sb.WriteString("\x1f" + w.Kana)
+			}
 		}
 		parts[i] = sb.String()
 	}

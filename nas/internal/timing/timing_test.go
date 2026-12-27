@@ -127,7 +127,7 @@ func TestSetWords(t *testing.T) {
 	}
 	a := &Alignment{Lines: []wp.Line{line(1, 2, 2, 3), line(4, 4, 4, 4), line(5, 6, 6, 7)}}
 	// 和前後句都重疊：使用者的時間照用，前一句壓縮、後一句從前面壓縮
-	pushed, err := a.SetWords(1, []Span{{"啦", 2.5, 3.5}, {"啦", 3.5, 5.5}}, now)
+	pushed, err := a.SetWords(1, []Span{{"啦", "", 2.5, 3.5}, {"啦", "", 3.5, 5.5}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,12 +141,12 @@ func TestSetWords(t *testing.T) {
 		t.Fatalf("%v %v", pushed, a.adjusted())
 	}
 	// 後一句剩下的長度不夠：整句往後推
-	if _, err := a.SetWords(1, []Span{{"啦", 2.5, 3.5}, {"啦", 3.5, 6.9}}, now); err != nil || a.Lines[2].Start != 6.9 || a.Lines[2].End <= 7 {
+	if _, err := a.SetWords(1, []Span{{"啦", "", 2.5, 3.5}, {"啦", "", 3.5, 6.9}}, now); err != nil || a.Lines[2].Start != 6.9 || a.Lines[2].End <= 7 {
 		t.Fatalf("%v %+v", err, a.Lines[2])
 	}
 	before := a.Clone()
-	for _, bad := range [][]Span{{{"啦", 2.5, 3}}, {{"啦", 3, 4}, {"啦", 3.5, 5}}, {{"啦", 3, 3}, {"啦", 3, 3.1}}, {{"啦", 0, 1}, {"啦", 1, 2}},
-		{{"啦", 3, 4}, {"拉", 4, 5}}, {{"啦", 3, 4}, {"", 4, 4}, {"啦", 4, 5}}, {}} {
+	for _, bad := range [][]Span{{{"啦", "", 2.5, 3}}, {{"啦", "", 3, 4}, {"啦", "", 3.5, 5}}, {{"啦", "", 3, 3}, {"啦", "", 3, 3.1}}, {{"啦", "", 0, 1}, {"啦", "", 1, 2}},
+		{{"啦", "", 3, 4}, {"拉", "", 4, 5}}, {{"啦", "", 3, 4}, {"", "", 4, 4}, {"啦", "", 4, 5}}, {}} {
 		if _, err := a.SetWords(1, bad, now); err == nil {
 			t.Fatalf("應該拒絕 %v", bad)
 		}
@@ -160,7 +160,7 @@ func TestSetWordsSplit(t *testing.T) {
 	a := &Alignment{Lines: []wp.Line{{Text: "shiny 運命", Start: 1, End: 3,
 		Words: []wp.Word{{Text: "shiny ", Start: 1, End: 2}, {Text: "運命", Start: 2, End: 3}}}}}
 	// 詞可以切開，也可以再合回去；整句文字不變
-	split := []Span{{"shi", 1, 1.5}, {"ny ", 1.5, 2}, {"運", 2, 2.7}, {"命", 2.7, 3}}
+	split := []Span{{"shi", "", 1, 1.5}, {"ny ", "", 1.5, 2}, {"運", "", 2, 2.7}, {"命", "", 2.7, 3}}
 	if _, err := a.SetWords(0, split, now); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,14 @@ func TestSetWordsSplit(t *testing.T) {
 	if len(ln.Words) != 4 || LineText(ln) != "shiny 運命" || ln.Words[3] != (wp.Word{Text: "命", Start: 2.7, End: 3}) {
 		t.Fatalf("%+v", ln)
 	}
-	if _, err := a.SetWords(0, []Span{{"shiny ", 1, 2}, {"運命", 2, 3}}, now); err != nil || len(a.Lines[0].Words) != 2 {
+	if _, err := a.SetWords(0, []Span{{"shiny ", "", 1, 2}, {"運命", "", 2, 3}}, now); err != nil || len(a.Lines[0].Words) != 2 {
 		t.Fatalf("%v %+v", err, a.Lines[0])
+	}
+	// 照假名切：後面幾段沒有文字，但要接在同一個詞後面
+	if _, err := a.SetWords(0, []Span{{"shiny ", "", 1, 2}, {"運命", "う", 2, 2.2}, {"", "んめい", 2.2, 3}}, now); err != nil || LineText(a.Lines[0]) != "shiny 運命" || a.Lines[0].Words[2].Kana != "んめい" {
+		t.Fatalf("%v %+v", err, a.Lines[0])
+	}
+	if _, err := a.SetWords(0, []Span{{"shiny ", "", 1, 2}, {"", "う", 2, 2.2}, {"運命", "んめい", 2.2, 3}}, now); err == nil {
+		t.Fatal("沒有文字的段不能接在別的詞後面")
 	}
 }

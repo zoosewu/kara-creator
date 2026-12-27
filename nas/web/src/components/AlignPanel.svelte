@@ -40,10 +40,10 @@
   // 手動對齊（AI 對不上的時候）：邊聽邊敲每個字的開唱點（敲拍子），或在波形上拉這一句的範圍與字的界線；
   // 前後一句只顯示、不能拉。一個詞想分開設定時可以切開（切開後每一段就是一個「字」）。沒在敲拍子時循環播放這句的前後一秒。只改這裡的複本，換句或儲存時才交給播放畫面。
   import { onMount, untrack } from 'svelte'
+  import { cellsOf, kanaSpans, piecesOf, toggleCut, type Beat, type Span } from '../lib/beats'
   import Icon from './Icon.svelte'
 
-  type Word = { text: string; start: number; end: number }
-  type Line = { index: number; text: string; words: Word[]; editable: boolean }
+  type Line = { index: number; text: string; words: Beat[]; rubies: Span[]; editable: boolean }
   let props: {
     line: Line
     prev?: Line
@@ -66,14 +66,15 @@
   } = $props()
 
   const original = untrack(() => props.line.words.map((w) => ({ ...w })))
-  let words = $state(original.map((w) => ({ ...w })))
+  const label = (w: Beat) => w.kana ?? w.text.trim()
+  let words = $state<Beat[]>(original.map((w) => ({ ...w })))
   let n = $derived(words.length)
   let changed = $derived(
-    n !== original.length || words.some((w, i) => w.text !== original[i].text || w.start !== original[i].start || w.end !== original[i].end),
+    n !== original.length || words.some((w, i) => w.text !== original[i].text || w.kana !== original[i].kana || w.start !== original[i].start || w.end !== original[i].end),
   )
 
   /** 改過的話回傳逐字時間。 */
-  export const result = () => (changed ? words.map((w) => ({ text: w.text, start: w.start, end: w.end })) : null)
+  export const result = () => (changed ? $state.snapshot(words) : null)
 
   const r3 = (x: number) => Math.round(x * 1000) / 1000
   const MIN = 0.08 // 被推擠的字至少留這麼長
@@ -101,28 +102,33 @@
 
   // ---- 切開 / 合併 ----
   let cutting = $state(false)
-  // 以空白分組的字元（空白的地方本來就是分開的）；k、i 是第幾段的第幾個字元，i 是 0 表示前面已經切開
+  // 對時的文字和歌詞可能差在空白：以對時的為準（差了就對不上讀音，改成照字切）
+  const text = original.map((w) => w.text).join('')
+  const known = untrack(() => (text === props.line.text ? props.line.rubies : []))
+  let rubies = $derived(kanaSpans(words, known))
+  let cells = $derived(cellsOf(text, rubies))
+  // 國語一個字就是一段，沒有東西可以切
+  let cuttable = $derived(
+    cells.filter((c) => c.label.trim()).length > n ||
+    /[^\p{Script=Han}\s]{2}/u.test(text) ||
+    rubies.some((_, k) => cells.filter((c) => c.span === k).length > 1),
+  )
+  let cuts = $derived(new Set(piecesOf(words, cells, rubies).map((p) => p.at)))
+  // 以空白分組（空白的地方本來就是分開的），組裡再分成有讀音的詞和其他字
   let groups = $derived.by(() => {
-    const out: { c: string; k: number; i: number }[][] = [[]]
-    words.forEach((w, k) => Array.from(w.text).forEach((c, i) => (c.trim() ? out.at(-1)!.push({ c, k, i }) : out.push([]))))
+    const out: { span: number; cells: { label: string; at: number }[] }[][] = [[]]
+    cells.forEach((c, at) => {
+      if (!c.label.trim()) return void out.push([])
+      const g = out.at(-1)!
+      if (!g.length || g.at(-1)!.span !== c.span) g.push({ span: c.span, cells: [] })
+      g.at(-1)!.cells.push({ label: c.label, at })
+    })
     return out.filter((g) => g.length)
   })
-  // 國語一個字就是一段，沒有東西可以切
-  let cuttable = $derived(words.some((w) => Array.from(w.text.trim()).length > 1) || /[^\p{Script=Han}\s]{2}/u.test(props.line.text))
 
-  /** 第 k 段在第 i 個字元前面切開（時間依字元數分）；i 是 0 就和前一段合併。 */
-  function toggleCut(k: number, i: number) {
+  function toggle(at: number) {
     next = 0
-    const w = words[k]
-    if (i === 0) {
-      const a = words[k - 1]
-      words.splice(k - 1, 2, { text: a.text + w.text, start: a.start, end: w.end })
-      return
-    }
-    const cs = Array.from(w.text)
-    const sung = (list: string[]) => list.filter((c) => c.trim()).length
-    const at = r3(w.start + ((w.end - w.start) * sung(cs.slice(0, i))) / sung(cs))
-    words.splice(k, 1, { text: cs.slice(0, i).join(''), start: w.start, end: at }, { text: cs.slice(i).join(''), start: at, end: w.end })
+    words = toggleCut($state.snapshot(words), text, rubies, at)
   }
 
   // ---- 敲拍子 ----
@@ -327,14 +333,14 @@
     g.fillStyle = color('--accent')
     for (const w of words) for (const t of [w.start, w.end]) g.fillRect(xOf(t) - 1, BAR, 2, h - BAR)
     g.font = `13px ${color('--lyric-font')}`
-    const label = (w: Word, fill: string) => {
+    const write = (w: Beat, fill: string) => {
       const room = (w.end - w.start) * pps
       if (room < 8) return
       g.fillStyle = color(fill)
-      g.fillText(w.text, xOf(w.start) + 3, BAR + 15, room - 4)
+      g.fillText(label(w), xOf(w.start) + 3, BAR + 15, room - 4)
     }
-    for (const w of words) label(w, '--text')
-    for (const l of [props.prev, props.next]) for (const w of l?.words ?? []) label(w, '--muted')
+    for (const w of words) write(w, '--text')
+    for (const l of [props.prev, props.next]) for (const w of l?.words ?? []) write(w, '--muted')
 
     g.fillStyle = color('--err')
     const x = xOf(props.now)
@@ -344,8 +350,13 @@
     g.fill()
   })
 
-  const fill = (w: Word) => (w.end <= w.start ? (props.now >= w.end ? 100 : 0) : Math.min(1, Math.max(0, (props.now - w.start) / (w.end - w.start))) * 100)
+  const fill = (w: Beat) => (w.end <= w.start ? (props.now >= w.end ? 100 : 0) : Math.min(1, Math.max(0, (props.now - w.start) / (w.end - w.start))) * 100)
 </script>
+
+{#snippet knife(at: number)}
+  {@const on = cuts.has(at)}
+  <button type="button" class:on title={on ? '合併' : '切開'} aria-label={on ? '合併' : '切開'} onclick={() => toggle(at)}></button>
+{/snippet}
 
 {#snippet neighbor(l: Line | undefined)}
   {#if l}
@@ -363,11 +374,17 @@
       {#if cutting}
         <span class="align-chars">
           {#each groups as g}
-            <span>
-              {#each g as { c, k, i }, j}
-                {#if j}
-                  <button type="button" class:on={i === 0} title={i ? '切開' : '合併'} aria-label={i ? '切開' : '合併'} onclick={() => toggleCut(k, i)}></button>
-                {/if}<span>{c}</span>
+            <span class="align-group">
+              {#each g as part, p}
+                {#if p}{@render knife(part.cells[0].at)}{/if}
+                <span class="align-part">
+                  <span>
+                    {#each part.cells as c, j}
+                      {#if j}{@render knife(c.at)}{/if}<span>{c.label}</span>
+                    {/each}
+                  </span>
+                  {#if part.span >= 0}<small>{Array.from(text).slice(rubies[part.span].start, rubies[part.span].end).join('')}</small>{/if}
+                </span>
               {/each}
             </span>
           {/each}
@@ -375,7 +392,7 @@
       {:else}
         <span class="align-words">
           {#each words as w, k}
-            <button type="button" class:next={tapping && k === next} title="從這個字重敲" style="--p:{fill(w)}%" onclick={() => from(k)}>{w.text.trim() || '␣'}</button>
+            <button type="button" class:next={tapping && k === next} title="從這個字重敲" style="--p:{fill(w)}%" onclick={() => from(k)}>{label(w) || '␣'}</button>
           {/each}
         </span>
       {/if}
@@ -401,7 +418,7 @@
   </div>
   <button type="button" class="btn primary align-tap" disabled={!props.paused && next > n} onclick={tap}>
     {#if props.paused}<Icon name="play" />播放
-    {:else if next < n}「{words[next].text.trim()}」開唱
+    {:else if next < n}「{label(words[next])}」開唱
     {:else if next === n}整句唱完
     {:else}敲完了{/if}
     <kbd class="desk-only">空白鍵</kbd>
