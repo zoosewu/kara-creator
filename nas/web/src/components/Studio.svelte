@@ -340,19 +340,18 @@
   }
 
   /**
-   * 即時字幕的大小與位置，照 worker 燒錄時的版面（subtitles.build）：以影片實際顯示的範圍為準，
+   * 即時字幕的大小與位置，照 worker 燒錄時的版面（subtitles.build）：以 16:9 的畫面為準
+   * （燒錄時比較窄或比較寬的影片都補黑邊成 16:9，字幕可以排到黑邊上），
    * 字級 = 顯示高度 × 字幕比例 × 字型的 libass 縮放（ASS 的字級是字型「上緣到下緣」的高度，字本身比它小），
    * 左右各留 6%、下緣 7%。
    */
   function fit() {
-    if (!frame || !video) return
+    if (!frame) return
     const ratio = BASE_RATIO * (store.settings.subtitle_scale ?? 1)
     const fw = frame.clientWidth
     const fh = frame.clientHeight
-    const vw = video.videoWidth || 16
-    const vh = video.videoHeight || 9
-    const shownH = Math.min(fh, (fw * vh) / vw)
-    const shownW = (shownH * vw) / vh
+    const shownH = Math.min(fh, (fw * 9) / 16)
+    const shownW = (shownH * 16) / 9
     const em = ratio * (song?.font?.scale || FONT_SCALE)
     subFont = Math.max(10, shownH * em)
     transFont = Math.max(8, shownH * em * 0.6)
