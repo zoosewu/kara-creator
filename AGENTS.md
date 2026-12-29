@@ -94,7 +94,7 @@ cd worker && pytest && ruff check                         # worker（不需要�
 - 重新產生截圖：`cd nas/web && npm run screenshots`（自己寫的示範資料 + 假的 AI 伺服器，不需要顯示卡；
   需要 go、ffmpeg、Noto Sans CJK，Chromium 用 `CHROME` 指定）
 
-## 發布、更新與授權（zoo-release: v1）
+## 發布、更新與授權（zoo-release: v2）
 
 發布流程、更新機制、相關 UI 與授權依 https://github.com/zoosewu/zoo-release 的規範：
 - commit 使用慣例式提交；推 tag `vX.Y.Z` 發布（docs/RELEASE.md）
