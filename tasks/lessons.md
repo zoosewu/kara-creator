@@ -76,3 +76,8 @@
   後面全部被跳過、什麼都不印，看起來像通過。2026-10-17 因此連續 push 三個 gofmt 沒過的 commit。
   每一步都印出結果（例如 `echo "gofmt: $(gofmt -l . | wc -l) files"`、`echo vet-ok`），沒看到每一步的結果就不算通過。
 - 說「還沒 push 的 commit」之前先 `git fetch` 再 `git log origin/main..HEAD`，不要憑記憶（使用者可能已經自己 push 了）。
+
+## 發布
+
+- 建議版本號之前先 `git ls-remote --tags origin`，不要從上次自己發布的版本往上加：使用者會在別的 session 發布。
+  2026-12-28 建議了 v0.3.0，其實 v0.3.0、v0.3.1 在 12/25 已經發布過。
