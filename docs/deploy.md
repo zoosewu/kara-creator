@@ -114,6 +114,14 @@ go run ./nas/cmd/fakeworker --nas http://127.0.0.1:8766 --delay 2s
     -e PYTHONPATH=/workspace/kara-creator/worker/src -w /workspace/kara-creator kara-ai-dev \
     -m kara_worker --nas http://172.17.0.2:8799 --name gpu-4070
   ```
+- 測試用的 container（端對端測試）：`--rm` 讓它停止後連同自己的匿名 volume（`/library`）一起刪掉，`trap` 確保測試失敗或中斷時也會停。
+  需要紀錄就在停止前 `docker logs` 存出來
+  ```sh
+  name=kara-e2e-$$
+  trap 'docker stop -t 3 "$name" >/dev/null 2>&1' EXIT
+  docker run -d --rm --name "$name" --label kara.e2e=1 kara-nas:dev --init
+  ```
+  被強制中斷而留下來的，只用標籤找：`docker ps -aq --filter label=kara.e2e=1`，確認沒有別的測試正在用再逐一 `docker rm -fv <id>`
 - 網路：GitHub 下載很慢（約 0.5 MB/s），Whisper 模型（Azure）、PyPI 快；YouTube 需要 JavaScript runtime（沒有 deno 時用 node）
 
 ## 測試策略

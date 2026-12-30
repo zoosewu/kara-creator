@@ -70,6 +70,8 @@ cd worker && pytest && ruff check                         # worker（不需要�
 
 - **不要動使用者的曲庫**：測試用暫存的曲庫（`kara-nas --library <暫存> --init --listen :8799`），
   `KARA_CHANGE_DELAY=3s` 可以縮短「變動後收尾」的等待
+- **測試用的 container 測完要自己消失**：一律 `docker run --rm --name kara-e2e-<用途> --label kara.e2e=1`，結束時（含失敗）只停自己開的那一個；
+  不要用 `docker container prune`、`docker system prune` 或名稱萬用字元清理，主機上還有使用者其他的 container。範本見 docs/deploy.md「測試用的 container」
 - UI 的驗證：用無頭瀏覽器（Playwright）實際操作、截圖確認，而不只是看程式碼
 - 對時品質要用真實的歌驗證（公有領域的歌，檔案放在 repo 外面）：看句首、零長度字、句內大間隔，必要時和獨立聽寫比對；
   對時演算法的修改要同時確認現有的歌不會變差、人為製造的錯誤能被抓到
