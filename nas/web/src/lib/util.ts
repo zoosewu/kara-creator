@@ -84,16 +84,18 @@ export function save(key: string, value: unknown) {
   }
 }
 
-/** 複製文字到剪貼簿（區域網路的 http 頁面不能用 clipboard API，退回舊做法）。 */
+/** 複製文字到剪貼簿（區域網路的 http 頁面不能用 clipboard API，退回舊做法）；回傳有沒有成功。 */
 export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text)
+    return true
   } catch {
     const area = document.createElement('textarea')
     area.value = text
     document.body.append(area)
     area.select()
-    document.execCommand('copy')
+    const ok = document.execCommand('copy')
     area.remove()
+    return ok
   }
 }

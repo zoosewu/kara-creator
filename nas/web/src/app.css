@@ -567,7 +567,7 @@ ruby.editing { background: var(--accent-soft); }
 .update-cmd { display: grid; gap: 2px; }
 .update-cmd button {
   text-align: left; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--surface-2); color: var(--text); font: 12px/1.5 var(--mono); cursor: copy; overflow-wrap: anywhere;
+  background: var(--surface-2); color: var(--text); font: 12px/1.5 var(--mono); cursor: copy; overflow-wrap: anywhere; user-select: text;
 }
 
 /* 設定最後的「關於」 */
